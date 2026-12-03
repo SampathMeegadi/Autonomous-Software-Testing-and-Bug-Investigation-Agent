@@ -1,0 +1,67 @@
+# providers.yaml — Multi-provider OpenAI-compatible routing config (PRD §6)
+#
+# Providers are skipped automatically when their credentials are missing:
+#   - cloud providers: api_key_env empty or a "your-..." placeholder
+#   - ollama: OLLAMA_BASE_URL or OLLAMA_MODEL empty
+#
+# Each role tries providers in `fallbacks` order. Cloud providers come first;
+# the local Ollama model is the last resort and gets its own (long) timeout,
+# because large local models are slow on consumer GPUs.
+
+providers:
+  groq:
+    base_url: "https://api.groq.com/openai/v1"
+    api_key_env: "GROQ_API_KEY"
+    supports_json_object: true
+    models:
+      light: "qwen/qwen3.8-27b"
+      strong: "openai/gpt-oss-120b"
+
+  gemini:
+    base_url: "https://generativelanguage.googleapis.com/v1beta/openai/"
+    api_key_env: "GEMINI_API_KEY"
+    supports_json_object: true
+    models:
+      light: "gemini-3.5-flash-lite"
+      strong: "gemini-3.5-flash"
+
+  openrouter:
+    base_url: "https://openrouter.ai/api/v1"
+    api_key_env: "OPENROUTER_API_KEY"
+    supports_json_object: false
+    models:
+      light: "baidu/ernie-5.5-flash-preview:free"
+      strong: "baidu/ernie-5.5-flash-preview:free"
+
+  openai:
+    base_url: "https://api.openai.com/v1"
+    api_key_env: "OPENAI_API_KEY"
+    supports_json_object: true
+    models:
+      light: "gpt-4o-mini"
+      strong: "gpt-4o"
+
+  ollama:
+    # OpenAI-compatible endpoint, e.g. http://localhost:11434/v1
+    base_url_env: "OLLAMA_BASE_URL"
+    model_env: "OLLAMA_MODEL"            # same model for every tier
+    timeout_env: "OLLAMA_TIMEOUT_SECONDS"
+    default_api_key: "ollama"
+    supports_json_object: true
+    # Thinking models (e.g. qwen3.x) otherwise spend minutes and the whole token budget on
+    # hidden reasoning on consumer GPUs and return empty content. Remove for non-thinking models.
+    extra_body:
+      reasoning_effort: "none"
+
+roles:
+  requirement:
+    tier: "light"
+    fallbacks: ["groq", "gemini", "openrouter", "openai", "ollama"]
+
+  test_generation:
+    tier: "strong"
+    fallbacks: ["groq", "gemini", "openrouter", "openai", "ollama"]
+
+  investigation:
+    tier: "strong"
+    fallbacks: ["gemini", "groq", "openrouter", "openai", "ollama"]

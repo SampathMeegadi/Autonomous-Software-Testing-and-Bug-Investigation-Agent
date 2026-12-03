@@ -1,0 +1,69 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+!.env.local.example
+backend/.env
+
+# Python
+venv/
+.venv/
+env/
+backend/venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.eggs/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Node / Frontend / Logs
+node_modules/
+test-agent-dashboard/node_modules/
+test-agent-dashboard/dist/
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+*.local
+*.tsbuildinfo
+.eslintcache
+
+# Runtime SQLite test DBs & ChromaDB store
+backend/test.db
+test_agent.db
+backend/test_agent.db
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+*.db-journal
+backend/rag/chroma_data/
+
+# Runtime generated tests & failure screenshots
+backend/generated_tests/
+backend/screenshots/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+
+# Local database backups
+*.db.bak-*
+contract.md
+prd.md
+PRD.md

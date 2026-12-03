@@ -1,0 +1,51 @@
+# OWNERS.yaml — ownership rules for the application(s) under test (FR16)
+#
+# The Bug Report Agent assigns a suggested owner ONLY from these rules.
+# Rules are matched in this order of specificity:
+#   1. paths      — glob patterns matched against the URL path of the page where the
+#                   test failed (longest matching pattern wins)
+#   2. categories — investigation failure categories (backend_error, auth_failure,
+#                   selector_failure, timeout, javascript_error, ...)
+#   3. keywords   — whole-word matches in the root cause / error / scenario title
+# `origins` limits a rule to specific targets ("*" = any target).
+# If nothing matches, the report says "Unassigned" — the agent never guesses.
+#
+# Edit this file to reflect your organisation's real teams and contacts.
+
+teams:
+  # ── Bundled demo target app (target_app/, http://localhost:8080) ──
+  - team: "Identity Team"
+    contact: "#team-identity"
+    origins: ["http://localhost:8080"]
+    paths: ["/login", "/logout", "/account*"]
+    keywords: ["login", "logout", "session", "password"]
+
+  - team: "Growth Team"
+    contact: "#team-growth"
+    origins: ["http://localhost:8080"]
+    paths: ["/register*"]
+    keywords: ["registration", "register", "sign up"]
+
+  - team: "Commerce Team"
+    contact: "#team-commerce"
+    origins: ["http://localhost:8080"]
+    paths: ["/products*", "/cart*", "/checkout*"]
+    keywords: ["cart", "checkout", "product", "quantity"]
+
+  # ── SauceDemo (https://www.saucedemo.com) ──
+  - team: "Storefront Team"
+    contact: "#team-storefront"
+    origins: ["https://www.saucedemo.com"]
+    paths: ["/inventory*", "/cart*", "/checkout*"]
+    keywords: ["inventory", "cart", "checkout"]
+
+  # ── Cross-cutting (any target) ──
+  - team: "Platform / Infrastructure"
+    contact: "#team-platform"
+    origins: ["*"]
+    categories: ["connection_error", "ssl_error", "backend_error"]
+
+  - team: "Frontend Platform"
+    contact: "#team-frontend"
+    origins: ["*"]
+    categories: ["javascript_error"]

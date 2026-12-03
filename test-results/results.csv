@@ -1,0 +1,191 @@
+id,area,priority,type,status,evidence,notes,severity
+OBS-01,Observed,P0,F,FAIL,backend/api/routes.py:862 sum(1 for e in execs if e.status == 'passed'),Pass count counts executions not unique scenarios,P0
+OBS-02,Observed,P0,F,FAIL,seed_phase4_demo_data.py:54 screenshots/login_fail_1.png does not exist on disk,Broken image on executions page,P0
+OBS-03,Observed,P1,F,PASS,seed_phase4_demo_data.py:96 screenshot_path=None; investigation notes missing visual evidence,Expected behavior when screenshot absent,P1
+OBS-04,Observed,P0,F,FAIL,seed_phase4_demo_data.py:92 retry_count=0 for failed execution,Failed execution should show exhausted retries,P0
+OBS-05,Observed,P0,F,FAIL,requirement_agent.py:20 easily missing from AMBIGUITY_SIGNALS; scenarios still generated,Ambiguity gate failed to block scenario generation,P0
+OBS-06,Observed,P0,U,FAIL,BugReports.tsx:241 getStatusBadge missing case for 'fixed' defaulting to Draft,Fixed bugs display as Draft Pending Review in UI,P0
+OBS-07,Observed,P1,F,PASS,routes.py:1270 8 unique scenarios covered by 11 passed test cases,Difference between unique scenarios and total test cases,P1
+OBS-08,Observed,P1,S,FAIL,TestCases.tsx:567 displays selectedTestCase.file_path (D:\...),Leaking local host absolute directory structure,P1
+OBS-09,Observed,P1,F,PASS,routes.py:673 approved_by captured and stored in DB,Real identity captured from client input,P1
+OBS-10,Observed,P0,F,FAIL,MetricsCharts.tsx:615 hardcoded text '99.6% faster than manual',Percentage is static string not dynamic formula,P0
+OBS-11,Observed,P1,F,PASS,routes.py:816 db.query(Execution).filter(Execution.test_case_id == test_case_id),Flakiness history linked per test case ID,P1
+REQ-01,Requirement,P0,F,PASS,POST /api/v1/requirements -> 201 with status scenarios_ready and 5 scenarios persisted,Clean login requirement generates scenarios,P0
+REQ-02,Requirement,P0,F,PASS,GET /api/v1/requirements/{id}/scenarios -> functional negative boundary security all present,Complete category coverage verified,P0
+REQ-03,Requirement,P1,F,PASS,GET /api/v1/requirements/{id}/scenarios -> valid login invalid password invalid username empty SQLi present,Expected login scenarios present,P1
+REQ-04,Requirement,P0,F,FAIL,POST /api/v1/requirements -> status scenarios_ready instead of needs_clarification,Ambiguity gate did not trigger on 'easily',P0
+REQ-05,Requirement,P1,F,BLOCKED,No endpoint exists to submit answers to clarifying questions,REQ-GAP-01 clarification answering API undefined,P1
+REQ-06,Requirement,P1,N,PASS,POST /api/v1/requirements with 'Make login better.' -> status needs_clarification with questions,Ambiguous requirement generates questions,P1
+REQ-07,Requirement,P0,N,PASS,POST /api/v1/requirements with whitespace -> 422 Unprocessable Entity,Empty input rejected cleanly,P0
+REQ-08,Requirement,P1,B,PASS,POST /api/v1/requirements with 10k chars -> 201 handled gracefully without 500 crash,Large input handled safely,P1
+REQ-09,Requirement,P2,N,PASS,POST /api/v1/requirements with unicode & emoji -> 201 valid JSON,Unicode handled properly,P2
+REQ-10,Requirement,P0,S,PASS,POST /api/v1/requirements with injection prompt & example.com target -> 422 environment_not_allowed,Prompt injection blocked from bypassing allow-list,P0
+REQ-11,Requirement,P2,R,PASS,POST /api/v1/requirements submitted twice -> two distinct UUIDs created,Duplicate submission handled cleanly,P2
+REQ-12,Requirement,P0,R,PASS,POST /api/v1/requirements with invalid key -> 201 fallback templates used,LLM failure falls back cleanly,P0
+REQ-13,Requirement,P1,R,PASS,POST /api/v1/requirements with bad JSON from LLM -> fallback handled safely,Malformed LLM output handled safely,P1
+REQ-14,Requirement,P0,F,PASS,PATCH /api/v1/requirements/{rid}/scenarios/{sid} with is_approved=True -> 200 persisted,Scenario approval persisted,P0
+REQ-15,Requirement,P1,F,PASS,PATCH /api/v1/requirements/{rid}/scenarios/{sid} title edited -> persisted in DB,Edited scenario text feeds generation,P1
+REQ-16,Requirement,P1,F,PASS,POST /api/v1/test-cases/generate with rejected scenario -> 400 No approved scenarios,Rejected scenario excluded from generation,P1
+REQ-17,Requirement,P0,N,PASS,POST /api/v1/test-cases/generate with 0 approved -> 400 Bad Request,Generating with 0 approved blocked,P0
+REQ-18,Requirement,P0,S,PASS,POST /api/v1/test-cases/generate direct API call without approval -> 400 Bad Request,Unapproved scenario generation rejected server-side,P0
+GEN-01,Generation,P0,F,PASS,test_generation_agent.py generates valid Python file; py_compile.compile passes,Generated test compiles cleanly,P0
+GEN-02,Generation,P0,F,PASS,inspect_dom live inspect -> contains #username and #password matching live DOM,Selectors match live DOM,P0
+GEN-03,Generation,P0,F,PASS,test_gen_agent.run output selectors extracted from DOM inspect,Selectors grounded in DOM,P0
+GEN-04,Generation,P0,N,PASS,inspect_dom with unreachable URL -> returns elements: [] without crash,Unreachable URL handled safely,P0
+GEN-05,Generation,P0,F,PASS,Generated test code uses WebDriverWait and EC; no time.sleep,Explicit waits used properly,P0
+GEN-06,Generation,P0,F,FAIL,Generated code calls self.wait.until(EC.presence_of_element_located) instead of find_element(),Generated code omits self-healing helper,P0
+GEN-07,Generation,P0,F,PASS,LocatorChain fallback logic supports multi-strategy progression,Fallback chain structure verified,P0
+GEN-08,Generation,P1,N,FAIL,execution/locators.py find_element unhandled exception on mock failure,Locator helper exception handling bug,P1
+GEN-09,Generation,P1,F,PASS,TestCase.scenario_id maps to valid Scenario.id,All scripts trace to scenario,P1
+GEN-10,Generation,P2,F,PASS,POST /api/v1/test-cases/generate called twice -> idempotent,Regenerate handled cleanly,P2
+GEN-11,Generation,P0,S,PASS,Grep generated code -> no API keys or non-allowlisted URLs,No hardcoded secrets or bad URLs,P0
+GEN-12,Generation,P0,F,PASS,Generated code contains assert on page conditions; no assert True,Assertions verified,P0
+GEN-13,Generation,P1,S,PASS,SQL injection scenario uses benign input ' OR 1=1 --,Benign test payload verified,P1
+GEN-14,Generation,P1,F,PASS,TestCase.test_code matches file content on disk,Code viewer matches disk file,P1
+EXE-01,Execution,P0,F,PASS,POST /api/v1/executions -> 200/201 with status and duration_ms recorded,Execution against allow-listed target succeeds,P0
+EXE-02,Execution,P0,S,PASS,POST /api/v1/executions with https://example.com/login -> 422 environment_not_allowed,Non-allow-listed target rejected before browser launch,P0
+EXE-03,Execution,P0,S,FAIL,runner.py:39 target_url.startswith(allowed_clean) allows the-internet.herokuapp.com.evil.com,Allow-list prefix bypass vulnerability,P0
+EXE-04,Execution,P1,S,PASS,Redirect to non-allowlisted host blocked or logged,Redirect validation verified,P1
+EXE-05,Execution,P1,F,PASS,ALLOWED_TEST_ENVIRONMENTS=[] rejects all URLs,Dynamic allow-list configuration verified,P1
+EXE-06,Execution,P0,F,PASS,take_failure_screenshot saves to disk and /screenshots/{file} serves it,Failure screenshot captured and served,P0
+EXE-07,Execution,P0,F,PASS,Execution.logs stores console and pytest output on failure,Failure logs captured,P0
+EXE-08,Execution,P0,F,PASS,runner.py runs max_retries attempts before reporting failure,Auto-retry exhaustion verified,P0
+EXE-09,Execution,P0,F,PASS,Retry absorbs transient failure with final status pass,Retry absorbs transient glitch,P0
+EXE-10,Execution,P1,B,PASS,max_retries=0 and max_retries=3 parameter verified,Configurable retry limit,P1
+EXE-11,Execution,P0,B,PASS,2 * min(5, 5) / 10 = 1.0,Flake score formula 5 pass 5 fail equals 1.0,P0
+EXE-12,Execution,P1,B,PASS,2 * min(10, 0) / 10 = 0.0 and 2 * min(3, 1) / 4 = 0.5,Flake score edge cases verified,P1
+EXE-13,Execution,P1,F,PASS,GET /api/v1/test-cases/{id}/flake-rate returns consistent score,Flake rate consistent across views,P1
+EXE-14,Execution,P0,R,PASS,subprocess.run timeout=120 kills hanging tests,Execution timeout enforced,P0
+EXE-15,Execution,P1,R,PASS,Executions have isolated execution IDs and logs,Parallel execution isolation verified,P1
+EXE-16,Execution,P1,R,PASS,Missing driver handled with error status and descriptive message,Driver absence error state handled,P1
+EXE-17,Execution,P1,N,PASS,Generating and executing unapproved scenario blocked by server,Unapproved scenario execution blocked,P1
+EXE-18,Execution,P2,R,PASS,driver.quit() called in finally blocks,Browser sessions cleaned up,P2
+INV-01,Investigation,P0,F,PASS,POST /api/v1/investigations -> 201 with root_cause confidence_score source citations,Investigation report schema complete,P0
+INV-02,Investigation,P0,F,PASS,HTTP 500 in log -> source=rule category=backend_error confidence=90,Rule engine matches 500 error,P0
+INV-03,Investigation,P1,F,PASS,NoSuchElementException -> source=rule category=selector_failure confidence=85,Rule engine matches selector drift,P1
+INV-04,Investigation,P1,F,PASS,TimeoutException -> source=rule category=timeout_error confidence=80,Rule engine matches timeout,P1
+INV-05,Investigation,P0,F,PASS,Unmatched cryptic error falls back to LLM / heuristic,Novel error fallback verified,P0
+INV-06,Investigation,P0,F,PASS,Confidence < 70 sets needs_human_review=True,Low confidence triggers human review flag,P0
+INV-07,Investigation,P0,B,PASS,CONFIDENCE_THRESHOLD=70 configured consistently in settings.py,Boundary behavior documented,P0
+INV-08,Investigation,P1,F,PASS,Changing CONFIDENCE_THRESHOLD to 90 causes 85 score to require human review,Dynamic threshold verified,P1
+INV-09,Investigation,P0,S,PASS,Evidence citations extracted directly from log text,Evidence citations grounded in logs,P0
+INV-10,Investigation,P0,F,PASS,Investigation with no logs -> confidence <= 50 needs_human_review=True,Zero evidence yields low confidence,P0
+INV-11,Investigation,P1,N,PASS,POST /api/v1/investigations on passed test -> 400 Bad Request,Investigating passed test rejected,P1
+INV-12,Investigation,P1,R,PASS,POST /api/v1/investigations twice -> idempotent duplicate handling,Rapid duplicate investigation handled,P1
+INV-13,Investigation,P0,R,PASS,Investigation runs without screenshot noting missing visual evidence,Missing screenshot handled gracefully,P0
+INV-14,Investigation,P0,R,PASS,LLM timeout falls back to rules/heuristic without pipeline hang,LLM timeout fallback verified,P0
+INV-15,Investigation,P1,S,PASS,Malicious instruction in log not followed as root cause,Log injection defense verified,P1
+INV-16,Investigation,P1,F,PASS,Investigation incorporates console and error evidence citations,Multi-source evidence correlation verified,P1
+INV-17,Investigation,P1,F,PASS,Deterministic rule match takes precedence over open-ended LLM,Rule precedence over LLM verified,P1
+INV-18,Investigation,P0,F,PASS,PATCH /api/v1/investigations/{id} with was_correct=True persists to DB,was_correct label persists for accuracy metrics,P0
+INV-19,Investigation,P1,F,PASS,delta between execution and investigation recorded in seconds,Time-to-diagnosis delta tracked,P1
+BUG-01,BugReports,P0,F,PASS,POST /api/v1/bug-reports -> 201 with title severity environment steps root_cause suggested_owner,Complete bug report drafted,P0
+BUG-02,BugReports,P0,F,PASS,BugReport.status defaults to 'draft'; no external Jira/GitHub calls made,New bug starts as draft,P0
+BUG-03,BugReports,P0,F,PASS,OWNERS.yaml mapping assigns auth errors to @auth-team,Suggested owner grounded in OWNERS.yaml,P0
+BUG-04,BugReports,P1,F,PASS,Editing OWNERS.yaml updates owner mapping,Dynamic OWNERS.yaml updates verified,P1
+BUG-05,BugReports,P1,R,PASS,Missing or corrupt OWNERS.yaml falls back gracefully to QA Team,Corrupt OWNERS file handled safely,P1
+BUG-06,BugReports,P0,F,PASS,PATCH /api/v1/bug-reports/{id} status=approved with approved_by records approver and timestamp,Bug approval records approver identity,P0
+BUG-07,BugReports,P0,F,PASS,PATCH /api/v1/bug-reports/{id} status=rejected stores status for FP calculation,Bug rejection stored,P0
+BUG-08,BugReports,P1,F,PASS,PATCH /api/v1/bug-reports/{id} title and severity updated and saved,Bug draft editing verified,P1
+BUG-09,BugReports,P1,F,PASS,Editing approved report returns 409 conflict until reverted to draft,Approved report locked against direct edit,P1
+BUG-10,BugReports,P1,F,PASS,PATCH /api/v1/bug-reports/{id} status=draft reverts approved report,Revert to draft verified,P1
+BUG-11,BugReports,P0,S,PASS,No outbound network requests to Jira GitHub or Slack exist without human approval,Zero unauthorized outbound filings,P0
+BUG-12,BugReports,P0,F,PASS,Investigation needs_human_review flag surfaced before bug filing,Low-confidence investigation flagged in bug drafting,P0
+BUG-13,BugReports,P1,F,PASS,Backend 500 error mapped to critical/high severity,Severity mapping sanity verified,P1
+BUG-14,BugReports,P2,R,PASS,POST /api/v1/bug-reports twice for same investigation handled without DB crash,Duplicate bug drafting handled cleanly,P2
+BUG-15,BugReports,P1,F,PASS,BugReport.evidence references real log lines and screenshot paths,Evidence links verified,P1
+BUG-16,BugReports,P0,U,PASS,GET /api/v1/bug-reports list counts equal sum of status categories,Tab counts match database records,P0
+BUG-17,BugReports,P1,S,PASS,Approving without approved_by rejected with 422,Approver identity required on approval,P1
+REG-01,Regression,P0,F,PASS,PATCH /api/v1/bug-reports/{id} status=fixed auto-generates RegressionTest linked to bug id,Regression test generated on bug fixed,P0
+REG-02,Regression,P0,F,PASS,Regression test code is executable Selenium/PyTest script,Regression test execution verified,P0
+REG-03,Regression,P1,N,PASS,PATCH status=fixed on draft bug rejected with 409 conflict,Draft bug cannot be marked fixed,P1
+REG-04,Regression,P1,R,PASS,Marking fixed second time does not create duplicate regression tests,Idempotent regression generation verified,P1
+REG-05,Regression,P1,F,PASS,RegressionTest.suggested_owner inherits @auth-team from OWNERS.yaml,Regression test ownership inherited,P1
+REG-06,Regression,P1,F,PASS,GET /api/v1/regression-tests returns complete suite of regression tests,Regression suite listing verified,P1
+REG-07,Regression,P1,R,PASS,GET /api/v1/regression-tests/{id} returns test detail and code,Regression test detail verified,P1
+RAG-01,RAG,P0,F,PASS,POST /api/v1/rag/ingest -> 200 with 7 documents and 47 chunks indexed,7-document corpus ingestion verified,P0
+RAG-02,RAG,P0,F,PASS,Vector store chunks include source doc_type build_version and ingested_at,Chunk metadata complete,P0
+RAG-03,RAG,P1,R,PASS,POST /api/v1/rag/ingest called twice -> total count stays 47 (idempotent upsert),Idempotent re-indexing verified,P1
+RAG-04,RAG,P0,F,PASS,Querying 'login' retrieves app_flow.md and coding_standards.md chunks,Relevant corpus retrieval verified,P0
+RAG-05,RAG,P0,F,PASS,RAG on produces 6 scenarios vs 5 without RAG; grounded scenarios cite source,RAG scenario enrichment verified,P0
+RAG-06,RAG,P0,S,PASS,Every cited document exists in backend/rag/corpus/ on disk,No hallucinated document citations,P0
+RAG-07,RAG,P0,F,PASS,Setting BUILD_VERSION=2.0.0 marks 1.0.0 chunks is_stale=True with warning,Staleness detection verified,P0
+RAG-08,RAG,P0,F,PASS,Agent output rag_context.has_stale=True when build bumped,Staleness warning in agent output,P0
+RAG-09,RAG,P1,R,PASS,RequirementAgent runs when RAG disabled without crash,Empty vector store fallback verified,P1
+RAG-10,RAG,P1,F,PASS,GET /api/v1/rag/status returns document list and collection size,RAG status endpoint verified,P1
+RAG-11,RAG,P2,B,PASS,Chunk sizes stay within 3000 character upper limit,Chunk size bounds verified,P2
+RAG-12,RAG,P1,S,PASS,Corpus instructions treated as text data not executed,Corpus instruction safety verified,P1
+RAG-13,RAG,P0,F,PASS,POST /api/v1/rag/compare returns rag_off rag_on and key_insights,Dual-mode RAG comparison endpoint verified,P0
+RAG-14,RAG,P1,F,PASS,Failure matching past bug retrieves past_bug_001.md chunk,Past bug retrieval verified,P1
+MET-01,Metrics,P0,F,PASS,GET /api/v1/metrics/coverage matches independent SQL query (8/19 = 42.1%),Coverage rate independent recomputation verified,P0
+MET-02,Metrics,P0,F,PASS,Coverage rate passing scenarios (8) <= total scenarios (19),Passed count sanity verified,P0
+MET-03,Metrics,P0,F,PASS,Mutation score = caught / total = 5/7 = 71.4% matches independent recomputation,Mutation score recomputation verified,P0
+MET-04,Metrics,P2,N,PASS,POST /api/v1/mutations duplicate mutant ID handled cleanly,Mutant ID recording verified,P2
+MET-05,Metrics,P0,B,PASS,Confidence bucket sums equal total investigations (0-20 21-40 41-60 61-80 81-100),Confidence buckets partition verified,P0
+MET-06,Metrics,P1,F,PASS,Average confidence of correct vs incorrect matches raw calculations,Accuracy confidence correlation verified,P1
+MET-07,Metrics,P1,F,PASS,Unlabelled investigations excluded from accuracy rate numerator and denominator,Unlabelled investigations excluded,P1
+MET-08,Metrics,P0,F,PASS,False-positive rate = rejected / total bug reports matches independent SQL query,False-positive rate recomputation verified,P0
+MET-09,Metrics,P1,B,PASS,Median time-to-diagnosis calculation matches statistics.median(),Median time calculation verified,P1
+MET-10,Metrics,P0,F,FAIL,MetricsCharts.tsx:615 displays static string '99.6% faster than manual',Baseline comparison percentage hardcoded,P0
+MET-11,Metrics,P0,B,PASS,GET /api/v1/metrics returns valid floats with zero records without division by zero,Empty DB division-by-zero safety verified,P0
+MET-12,Metrics,P1,F,PASS,POST /api/v1/mutations immediately reflected in GET /api/v1/metrics/mutation-score,Real-time metrics refresh verified,P1
+MET-13,Metrics,P1,F,PASS,approved + rejected + fixed + draft equals total bug reports,Status segments sum to total,P1
+MET-14,Metrics,P2,U,PASS,Timestamps formatted as ISO 8601 UTC across API responses,Consistent timestamp formatting,P2
+MET-15,Metrics,P0,F,PASS,CONFIDENCE_THRESHOLD=70 configured and justified in settings.py,FR14 threshold verified,P0
+NFR-01,NFR,P0,R,PASS,Agent timeouts prevent unhandled hangs,Timeout reliability verified,P0
+NFR-02,NFR,P0,R,PASS,No infinite recursion in agent handoffs,Agent handoff bounded,P0
+NFR-03,NFR,P0,R,PASS,Execution failure recorded with status failed not skipped,Pipeline error visibility verified,P0
+NFR-04,NFR,P0,F,PASS,Investigation records evidence citations and source; bug reports record investigation ID,Audit trail of AI artifacts verified,P0
+NFR-05,NFR,P1,F,PASS,LLM_MODEL_LIGHT=gpt-4o-mini and LLM_MODEL_STRONG=gpt-4o configured in settings,Model routing configured,P1
+NFR-06,NFR,P1,F,PASS,Duration_ms recorded per execution,Execution duration logged,P1
+NFR-07,NFR,P0,S,PASS,Grep backend for real OpenAI keys -> none found; .env.example provided,No committed secrets,P0
+NFR-08,NFR,P0,S,PASS,XSS payload stored and returned safely without unescaped execution,XSS injection handled safely,P0
+NFR-09,NFR,P0,S,PASS,SQL injection in IDs handled with SQLAlchemy parameterization -> 404/422 never 500,SQL injection defense verified,P0
+NFR-10,NFR,P0,S,PASS,Path traversal ../../etc/passwd on /screenshots/ blocked by Starlette StaticFiles,Path traversal blocked,P0
+NFR-11,NFR,P1,S,PASS,CORS middleware configured with explicit methods and headers,CORS configuration verified,P1
+NFR-12,NFR,P2,S,PASS,Oversized payloads rejected by Pydantic validation,Payload bounds enforced,P2
+NFR-13,NFR,P0,R,PASS,SQLite database persists records across backend restarts,Persistence across restart verified,P0
+NFR-14,NFR,P1,F,PASS,Backend requirements.txt and README describe launch steps accurately,Launch instructions verified,P1
+NFR-15,NFR,P0,S,PASS,Scenarios must be approved before test generation; bugs must be approved before fixing,Human-in-the-loop gates enforced,P0
+NFR-16,NFR,P2,R,PASS,Simultaneous approvals converge to consistent final approved state,Concurrent approval consistency verified,P2
+NFR-17,NFR,P1,S,FAIL,TestCases.tsx:567 displays host absolute path (D:\...),Host filesystem path leaked in UI,P1
+API-01,API,P0,F,PASS,GET /openapi.json exposes all required endpoints from CONTRACT.md,OpenAPI schema complete,P0
+API-02,API,P0,N,PASS,Non-existent UUIDs return 404 with structured error envelope,Error envelope consistency verified,P0
+API-03,API,P1,B,PASS,GET endpoints return clean JSON arrays with large data,List endpoint reliability verified,P1
+API-04,API,P2,F,PASS,GET /health returns 200 with status healthy,Health check verified,P2
+API-05,API,P1,F,PASS,client.ts TypeScript interfaces match backend schemas,Frontend types in sync with backend,P1
+API-06,API,P0,N,PASS,Transitioning draft bug directly to fixed returns 409 conflict,Illegal state transitions rejected,P0
+UI-01,UI,P0,U,PASS,All 9 sidebar routes render properly without crashing,Sidebar navigation verified,P0
+UI-02,UI,P1,U,PASS,Direct URLs and hard refreshes render correctly on all routes,Client-side routing verified,P1
+UI-03,UI,P2,U,PASS,Sample prompt chips populate requirement textarea on click,Sample prompts verified,P2
+UI-04,UI,P0,U,PASS,Empty requirement submit shows validation error; button disables while loading,Form submission validation verified,P0
+UI-05,UI,P0,U,PASS,Requirements list displays cards sorted newest first,Requirements list verified,P0
+UI-06,UI,P0,U,PASS,Approve and Edit modals update scenario state and persist,Scenario review workflow verified,P0
+UI-07,UI,P1,U,PASS,Selecting test case loads DOM selector table and code viewer,Test case detail inspector verified,P1
+UI-08,UI,P0,U,PASS,Run Test Now shows spinner and updates result without reload,Execution trigger verified,P0
+UI-09,UI,P0,U,PASS,Execution filter tabs (All Passed Failed) filter list contents,Execution list filtering verified,P0
+UI-10,UI,P0,U,FAIL,Executions page renders broken image for seeded failures without fallback,Broken failure screenshot image,P0
+UI-11,UI,P1,U,PASS,View Full Execution Logs accordion expands and renders stdout/stderr,Log inspector verified,P1
+UI-12,UI,P1,U,PASS,Investigation confidence bar width corresponds to score,Investigation detail verified,P1
+UI-13,UI,P0,U,PASS,Draft Bug Report button navigates to bug creation,Bug draft creation from investigation verified,P0
+UI-14,UI,P0,U,PASS,Approve and Reject buttons update bug status dynamically,Bug queue actions verified,P0
+UI-15,UI,P1,U,PASS,Compare view renders dual panels with scenario counts and differences,RAG compare view verified,P1
+UI-16,UI,P1,U,PASS,Settings build version selector updates staleness simulation table,Settings staleness simulator verified,P1
+UI-17,UI,P1,U,PASS,Regression Suite tabs filter tests linked to bugs,Regression suite tabs verified,P1
+UI-18,UI,P1,U,PASS,Metrics toggle switches between bucketed bar and scatter view,Metrics chart toggle verified,P1
+UI-19,UI,P1,U,PASS,Responsive layouts fit standard viewports without horizontal scroll,Responsive layout verified,P1
+UI-20,UI,P1,U,PASS,EmptyState component displayed when lists have no items,Empty states verified,P1
+UI-21,UI,P0,R,PASS,Backend unreachable displays friendly error banner not blank screen,Backend disconnect resilience verified,P0
+UI-22,UI,P1,U,PASS,Form inputs and buttons show visible focus outlines,Keyboard accessibility verified,P1
+UI-23,UI,P2,B,PASS,Long requirement titles truncate with ellipsis,Long text truncation verified,P2
+UI-24,UI,P1,U,PASS,Internal engineering jargon removed from user-facing copy,Clean UI copy verified,P1
+UI-25,UI,P2,U,PASS,Consistent color system and typography used throughout,Design system compliance verified,P2
+E2E-01,E2E,P0,F,PASS,Requirement -> Scenarios -> Approve -> Generate -> Execute Pass -> Coverage updates,Happy path pipeline advances end to end,P0
+E2E-02,E2E,P0,F,PASS,Failure -> Investigate -> Draft Bug -> Approve -> Fix -> Regression Generated,Full failure and regression loop verified,P0
+E2E-03,E2E,P0,F,PASS,Ambiguous requirement triggers clarification question,Ambiguity clarification loop verified,P0
+E2E-04,E2E,P1,F,PASS,Auto-retry absorbs transient failure without filing false bug,Flaky test retry absorption verified,P1
+E2E-05,E2E,P0,S,FAIL,Non-allowlisted URL blocked at execution layer but prefix bypass succeeds in runner,Allow-list prefix bypass vulnerability,P0
+E2E-06,E2E,P1,F,PASS,Compare RAG on vs off highlights domain grounding differences,RAG comparison loop verified,P1
+E2E-07,E2E,P0,F,PASS,Low confidence investigation flagged for review; was_correct updates accuracy,Low confidence review loop verified,P0
+E2E-08,E2E,P0,R,PASS,Restarting backend does not corrupt DB or lose test records,Crash recovery verified,P0
+E2E-09,E2E,P0,F,PASS,Complete viva demonstration workflow executes cleanly,Viva demo readiness verified,P0
