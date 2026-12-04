@@ -124,3 +124,22 @@ app.mount("/screenshots", StaticFiles(directory=settings.SCREENSHOTS_DIR), name=
 # ── Routes ────────────────────────────────────────────────────
 from api.routes import router
 app.include_router(router)
+
+
+# ── Dev server ────────────────────────────────────────────────
+# The agent writes generated tests (*.py) into generated_tests/. With a plain
+# `uvicorn --reload`, each new file restarts the server, and the restart waits for
+# the running generation task, so the API stops responding until generation ends.
+# `python main.py` reloads on source edits but ignores agent output.
+RELOAD_EXCLUDES = ["generated_tests/*", "generated_tests", "screenshots/*", "venv/*", ".venv/*"]
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(
+        "main:app",
+        host=os.getenv("HOST", "127.0.0.1"),
+        port=int(os.getenv("PORT", "8000")),
+        reload=True,
+        reload_excludes=RELOAD_EXCLUDES,
+    )

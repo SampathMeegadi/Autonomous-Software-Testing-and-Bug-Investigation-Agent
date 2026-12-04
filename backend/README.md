@@ -16,8 +16,14 @@ python -m venv venv
 venv\Scripts\activate            # macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env              # then edit it (see Configuration)
-uvicorn main:app --reload         # http://localhost:8000  (docs at /docs)
+python main.py                    # http://localhost:8000  (docs at /docs), auto-reload on code edits
 ```
+
+Use `python main.py` rather than a plain `uvicorn main:app --reload`: the agent writes generated
+tests as `.py` files into `generated_tests/`, and a plain `--reload` restarts the server on every
+new file, leaving the API unresponsive until test generation finishes. If you prefer calling
+uvicorn directly, add `--reload-exclude "generated_tests/*"`.
+
 
 ### Bundled application under test
 
