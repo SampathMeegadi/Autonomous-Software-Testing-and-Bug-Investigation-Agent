@@ -64,6 +64,7 @@ class TestActionStepLLM(BaseModel):
         "assert_url_contains",
         "assert_element_present",
         "assert_value_equals",
+        "assert_field_invalid",
     ]
     description: str = "element"
     strategies: list[LocatorStrategyLLM] = Field(default_factory=list)

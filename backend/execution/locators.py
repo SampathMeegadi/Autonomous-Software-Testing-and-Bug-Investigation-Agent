@@ -307,6 +307,21 @@ def element_value(element) -> str:
         return element.get_attribute("value") or ""
 
 
+def field_validation_message(element) -> str:
+    """The browser's own validation message for a form field ('' when the field is valid).
+
+    Fields with HTML rules (type="email", required, min/max, minlength/maxlength, pattern) are
+    checked by the browser before the form is sent; an invalid one shows a native tooltip and
+    the form never reaches the server.
+    """
+    if element is None:
+        return ""
+    try:
+        return element.evaluate("e => (e.validity && !e.validity.valid) ? (e.validationMessage || 'invalid') : ''") or ""
+    except Exception:
+        return ""
+
+
 def build_locator_chain(
     element_id: Optional[str] = None,
     element_name: Optional[str] = None,

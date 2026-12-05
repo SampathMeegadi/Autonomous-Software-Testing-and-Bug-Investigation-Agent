@@ -36,7 +36,7 @@ MASK = "••••"
 _SECRET_HINT = re.compile(r"pass(word)?|pwd|secret|\bpin\b|otp|token", re.IGNORECASE)
 _ELEMENT_ACTIONS = {"type", "click", "select_by_value", "select_by_text", "wait_visible",
                     "assert_element_present", "assert_text_contains", "assert_text_not_contains",
-                    "assert_value_equals"}
+                    "assert_value_equals", "assert_field_invalid"}
 _MAX_LOG_MESSAGES = 400
 
 _OVERLAY_ADD = """([box, color, label]) => {

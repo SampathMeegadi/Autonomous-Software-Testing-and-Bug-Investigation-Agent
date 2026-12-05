@@ -119,6 +119,14 @@ def inspect_dom(target_url: str, max_elements: int = 80) -> dict:
                 href: el.getAttribute('href') || null,
                 value: el.getAttribute('value') || null,
                 options: options,
+                // HTML rules the BROWSER enforces before submitting (native tooltip, no server round trip)
+                required: el.required ? true : null,
+                minlength: el.getAttribute('minlength') || null,
+                maxlength: el.getAttribute('maxlength') || null,
+                min: el.getAttribute('min') || null,
+                max: el.getAttribute('max') || null,
+                pattern: el.getAttribute('pattern') || null,
+                formNoValidate: (el.form && el.form.noValidate) ? true : null,
             });
         }
 
@@ -187,7 +195,8 @@ APPROVED SCENARIO:
 RULES:
 1. Output {{"steps": [...], "final_assertion_note": "..."}}. Each step: action, description, strategies, value, timeout.
 2. Allowed actions: navigate, type, click, select_by_value, select_by_text, wait_url_contains, wait_visible,
-   assert_text_contains, assert_text_not_contains, assert_url_contains, assert_element_present, assert_value_equals.
+   assert_text_contains, assert_text_not_contains, assert_url_contains, assert_element_present, assert_value_equals,
+   assert_field_invalid.
 3. navigate.value must be a PATH on the same site (e.g. "/login"), never a full URL and never another domain.
 4. Every element step needs 1-3 strategies {{"by": "id|name|css|xpath|link_text|tag", "value": "..."}},
    taken from the live DOM elements or the knowledge base. Prefer id, name, data-test attributes.
@@ -202,6 +211,13 @@ RULES:
 8. When the test must create data that has to be new on every run (e.g. a username to register),
    put the literal token {{{{unique}}}} in the value (e.g. "newuser_{{{{unique}}}}"); it is replaced by a random
    suffix at runtime, identically in later steps/assertions that use the same token.
+9. Browser-side validation: a DOM element with type "email"/"url"/"number", required, minlength, maxlength,
+   min, max or pattern (and no formNoValidate on its form) is checked by the BROWSER when the form is
+   submitted. If the scenario's invalid input breaks such a rule (e.g. "invalid-email" in a type="email"
+   field, an empty required field, a number above max), the form is NOT sent and no app error message
+   appears. After the submit click, verify with assert_field_invalid on that field (strategies of the field,
+   no value) and optionally assert_url_contains for the same page. Do not wait for an app error message.
+   Note: maxlength stops typing past the limit instead, so check that case with assert_value_equals.
 {repair}
 Return ONLY the JSON object."""
 

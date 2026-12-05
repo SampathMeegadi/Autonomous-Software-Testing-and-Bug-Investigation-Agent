@@ -205,6 +205,12 @@ def live_steps_from_plan(plan: dict | None) -> list[dict]:
     return out
 
 
+# On Windows, `uvicorn --reload` restarts by sending Ctrl+C to the whole console; a test
+# subprocess sharing that console would die with KeyboardInterrupt. A new process group
+# keeps console Ctrl+C away from it (timeouts still kill it via TerminateProcess).
+DETACHED_FROM_CONSOLE_CTRL_C = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+
+
 def run_pytest_attempt(test_file: str, origin: str, timeout: int | None = None, live: dict | None = None) -> dict:
     """
     Run one pytest attempt with TARGET_ORIGIN set to an already-validated origin.
@@ -259,6 +265,7 @@ def run_pytest_attempt(test_file: str, origin: str, timeout: int | None = None, 
             timeout=timeout,
             cwd=test_dir,
             env=env,
+            creationflags=DETACHED_FROM_CONSOLE_CTRL_C,
         )
         logs = proc.stdout + ("\n--- STDERR ---\n" + proc.stderr if proc.stderr else "")
         status = "passed" if proc.returncode == 0 else ("failed" if proc.returncode == 1 else "error")
@@ -314,7 +321,7 @@ def run_test_file(
             "attempt": attempt + 1,
             "status": last["status"],
             "duration_ms": last["duration_ms"],
-            "error_message": (last["error_message"] or "")[:500] or None,
+            "error_message": (last["error_message"] or "")[-1500:] or None,
             **({"live": True} if is_live else {}),
         })
         if is_live:
@@ -351,6 +358,10 @@ def run_test_file(
 def _extract_error(logs: str) -> str:
     """Extract the most relevant error block from pytest output."""
     lines = logs.split("\n")
+    if "test session starts" not in logs:
+        # Python/pytest crashed before running anything (e.g. during imports): the cause is the LAST line
+        non_empty = [l for l in lines if l.strip() and not l.startswith("--- STDERR")]
+        return "\n".join(non_empty[-12:]) if non_empty else "Test failed with unknown error"
     error_lines: list[str] = []
     capture = False
     for line in lines:

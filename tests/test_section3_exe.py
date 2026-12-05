@@ -273,3 +273,28 @@ def test_exe_18_temp_files_and_profiles_cleaned(client, fake_llm, allow_target):
     execute(client, case["id"], allow_target)
     after = set(glob.glob(os.path.join(tmp, "evidence_*")) + glob.glob(os.path.join(tmp, "test_agent_browser_*")))
     assert after - before == set()
+
+
+def _email_plan(email: str) -> dict:
+    field = [{"by": "css", "value": "[data-test='email']"}, {"by": "id", "value": "email"}]
+    return {"steps": [
+        {"action": "navigate", "description": "registration page", "value": "/register"},
+        {"action": "type", "description": "email", "value": email, "strategies": field},
+        {"action": "click", "description": "create account",
+         "strategies": [{"by": "css", "value": "button[type='submit']"}, {"by": "xpath", "value": "//button"}]},
+        {"action": "assert_field_invalid", "description": "email rejected by the browser", "strategies": field,
+         "timeout": 3},
+    ]}
+
+
+def test_exe_11_browser_validation_is_asserted_not_waited_for(client, fake_llm, allow_target):
+    """EXE-11: a type=email field blocks the form in the browser; assert_field_invalid checks exactly that."""
+    pytest.importorskip("playwright")
+    blocked = generate_case(client, fake_llm, allow_target, _email_plan("invalid-email"), path="/register")
+    result = execute(client, blocked["id"], allow_target)
+    assert result["status"] == "passed", result["error_message"]
+
+    accepted = generate_case(client, fake_llm, allow_target, _email_plan("someone@example.com"), path="/register")
+    result = execute(client, accepted["id"], allow_target)
+    assert result["status"] == "failed"
+    assert "Expected the browser to reject this field" in result["error_message"]

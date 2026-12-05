@@ -198,6 +198,8 @@ class AppInstance:
             [sys.executable, "-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", str(self.port),
              "--log-level", "warning"],
             cwd=self.tmp, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+            # keep a reloading backend's console Ctrl+C from killing it (Windows)
+            creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
         )
         deadline = time.time() + 20
         while time.time() < deadline:

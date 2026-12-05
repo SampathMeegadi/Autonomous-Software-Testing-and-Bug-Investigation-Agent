@@ -32,6 +32,7 @@ ASSERTION_ACTIONS = {
     "assert_url_contains",
     "assert_element_present",
     "assert_value_equals",
+    "assert_field_invalid",
 }
 
 _ALLOWED_IMPORT_ROOTS = {"os", "sys", "pytest", "execution"}
@@ -207,6 +208,14 @@ def compile_plan(plan, generation_url: str, test_name: str) -> list[str]:
                 f"{B}assert element_value(el_{idx}) == {_value_expr(want)}, "
                 f"{('Expected value ' + repr(want) + ', got ')!r} + repr(element_value(el_{idx}))",
             ]
+        elif action == "assert_field_invalid":
+            # The browser blocked the form: the field fails its own HTML validation (native tooltip)
+            lines += [
+                f"{B}el_{idx} = find_element(s, {loc!r}, timeout={timeout}, condition='visible')",
+                f"{B}assert el_{idx} is not None, {('Input not found: ' + desc)!r}",
+                f"{B}msg_{idx} = field_validation_message(el_{idx})",
+                f"{B}assert msg_{idx}, {('Expected the browser to reject this field: ' + desc)!r}",
+            ]
         else:  # pragma: no cover - schema restricts actions
             raise PlanCompileError(f"Unsupported action {action!r}")
 
@@ -238,7 +247,8 @@ def build_module(
         "",
         'sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))',
         "from execution.locators import (  # noqa: E402",
-        "    element_text, element_value, find_and_click, find_and_type, find_element, select_option,",
+        "    element_text, element_value, field_validation_message, find_and_click, find_and_type, find_element,",
+        "    select_option,",
         ")",
         "from execution.runtime import (  # noqa: E402",
         "    assert_on_target, close_session, current_url, new_session, open_path, page_text, step,",
