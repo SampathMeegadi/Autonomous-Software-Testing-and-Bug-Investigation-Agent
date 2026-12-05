@@ -49,6 +49,7 @@ Supervisor
 """
 
 import hmac
+from concurrent.futures import ThreadPoolExecutor
 import os
 import logging
 import statistics
@@ -617,7 +618,12 @@ def update_scenario(rid: str, sid: str, body: ScenarioUpdate, db: Session = Depe
 
 @router.post("/api/v1/requirements/{rid}/scenarios/approve")
 @router.post("/api/v1/test-runs/{rid}/scenarios/approve")
-def approve_scenarios_batch(rid: str, body: ScenarioApproveBatch, db: Session = Depends(get_db)):
+def approve_scenarios_batch(
+    rid: str,
+    body: ScenarioApproveBatch,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
     """POST — approve one or more scenarios (CONTRACT.md §6)."""
     run = db.query(TestRun).filter(TestRun.id == rid).first()
     if not run:
@@ -626,21 +632,54 @@ def approve_scenarios_batch(rid: str, body: ScenarioApproveBatch, db: Session = 
     if not body.scenario_ids:
         raise HTTPException(status_code=400, detail={"error": {"code": "bad_request", "message": "No scenario IDs provided"}})
 
+    if body.live_scenario_id and body.live_scenario_id not in body.scenario_ids:
+        raise _err(400, "bad_request", "live_scenario_id must be one of the approved scenario_ids.")
+
+    target_url = None
+    if body.auto_run:
+        target_url = body.target_url or run.target_url
+        if not target_url or not validate_target_url(target_url, db=db):
+            _raise_disallowed_url(target_url, db)
+        if not get_llm_router().is_available("test_generation"):
+            raise _err(503, "llm_unavailable",
+                       "No LLM provider is configured/available for test generation. "
+                       "Configure a provider key or Ollama in backend/.env.")
+
     approved_count = 0
+    approved_ids: list[str] = []
     for sid in body.scenario_ids:
         sc = db.query(Scenario).filter(Scenario.id == sid, Scenario.test_run_id == rid).first()
         if sc:
             sc.is_approved = True
             approved_count += 1
+            approved_ids.append(sc.id)
 
-    run.status = "scenarios_ready"
+    # Live view: exactly one scenario per run (explicit choice, else the first approved one when auto-running)
+    live_id = body.live_scenario_id or (approved_ids[0] if body.auto_run and approved_ids else None)
+    if live_id and settings.LIVE_VIEW_ENABLED:
+        for sc in db.query(Scenario).filter(Scenario.test_run_id == rid).all():
+            sc.watch_live = sc.id == live_id
+        existing = db.query(TestCase).filter(TestCase.scenario_id == live_id).first()
+        run.live_test_case_id = existing.id if existing else None
+    else:
+        live_id = None
+
+    run.status = "generating" if body.auto_run else "scenarios_ready"
+    if body.auto_run:
+        run.live_execution_id = None  # a new start: the live page must not show a previous run's result
     run.updated_at = datetime.now(timezone.utc)
     db.commit()
+
+    if body.auto_run:
+        session_factory = sessionmaker(bind=db.get_bind(), autocommit=False, autoflush=False)
+        background_tasks.add_task(_run_generate_and_execute_task, session_factory, rid, target_url, body.max_retries)
 
     return {
         "approved_count": approved_count,
         "test_run_status": run.status,
-        "message": f"Approved {approved_count} scenarios.",
+        "live_scenario_id": live_id,
+        "auto_run": body.auto_run,
+        "message": f"Approved {approved_count} scenarios." + (" Generating and running tests." if body.auto_run else ""),
     }
 
 
@@ -692,7 +731,7 @@ def _run_generation_task(session_factory, test_run_id: str, target_url: str) -> 
                 continue
 
             meta = result.get("llm_meta") or {}
-            db.add(TestCase(
+            new_tc = TestCase(
                 test_run_id=test_run_id,
                 scenario_id=scenario.id,
                 title=scenario.title,
@@ -710,7 +749,11 @@ def _run_generation_task(session_factory, test_run_id: str, target_url: str) -> 
                     "source": result.get("generation_source"),
                 },
                 status="generated",
-            ))
+            )
+            db.add(new_tc)
+            db.flush()
+            if scenario.watch_live:
+                db.query(TestRun).filter(TestRun.id == test_run_id).update({"live_test_case_id": new_tc.id})
             db.commit()
             generated += 1
 
@@ -816,19 +859,50 @@ def _execution_step_timeout(max_retries: int | None) -> float:
     return (retries + 1) * settings.TEST_EXECUTION_TIMEOUT_SECONDS + 60
 
 
-def _execute_one(db: Session, tc: TestCase, target_url: str, max_retries: int | None) -> Execution:
-    """Run one test case under the supervisor and persist the result + evidence (FR7–FR11)."""
-    execution = Execution(test_run_id=tc.test_run_id, test_case_id=tc.id, target_url=target_url, status="running")
+def _record_live_event(db: Session, tc: TestCase, execution_id: str, status: str, error: str | None = None) -> None:
+    try:
+        db.add(PipelineEvent(test_run_id=tc.test_run_id, step="live_view", subject_id=execution_id,
+                             status=status, attempt=1, duration_ms=0, error=error))
+        db.commit()
+    except Exception:  # audit must never break execution
+        db.rollback()
+
+
+def _execute_one(db: Session, tc: TestCase, target_url: str, max_retries: int | None, live: bool = False) -> Execution:
+    """Run one test case under the supervisor and persist the result + evidence (FR7–FR11).
+
+    live=True streams the first attempt into the dashboard (live view); retries stay headless.
+    """
+    live = bool(live and settings.LIVE_VIEW_ENABLED)
+    execution = Execution(test_run_id=tc.test_run_id, test_case_id=tc.id, target_url=target_url, status="running",
+                          mode="live" if live else "headless")
     db.add(execution)
     db.commit()
     db.refresh(execution)
+    if live:
+        db.query(TestRun).filter(TestRun.id == tc.test_run_id).update({"live_execution_id": execution.id})
+        db.commit()
+
+    live_cfg = None
+    timeout = _execution_step_timeout(max_retries)
+    if live:
+        from execution.runner import live_steps_from_plan
+        from live.hub import hub
+        token = hub.register(execution.id, tc.test_run_id, slowmo_ms=settings.LIVE_DEFAULT_SLOWMO_MS)
+        from execution.live import secret_values_from_plan
+        live_cfg = {"execution_id": execution.id, "token": token, "steps": live_steps_from_plan(tc.plan),
+                    "title": tc.title, "slowmo_ms": settings.LIVE_DEFAULT_SLOWMO_MS,
+                    "mask": secret_values_from_plan(tc.plan)}
+        timeout += settings.LIVE_MAX_PAUSE_SECONDS + len(live_cfg["steps"]) * (settings.LIVE_MAX_SLOWMO_MS // 1000 + 2)
+        _record_live_event(db, tc, execution.id, "started")
 
     file_path = tc.file_path
     try:
         result = supervisor.run_step(
             db, test_run_id=tc.test_run_id, step="execution", subject_id=execution.id,
-            fn=lambda: run_test_file(test_file_path=file_path, target_url=target_url, max_retries=max_retries),
-            timeout=_execution_step_timeout(max_retries), retries=0,
+            fn=lambda: run_test_file(test_file_path=file_path, target_url=target_url, max_retries=max_retries,
+                                     live=live_cfg),
+            timeout=timeout, retries=0,
             permanent=(EnvironmentNotAllowedError,), escalate=False,
         )
     except StepFailed as exc:
@@ -836,9 +910,21 @@ def _execute_one(db: Session, tc: TestCase, target_url: str, max_retries: int | 
         execution.error_message = str(exc)[:4000]
         execution.finished_at = datetime.now(timezone.utc)
         db.commit()
+        if live:
+            from live.hub import hub
+            hub.mark_finished(execution.id, "error", execution.error_message)
+            _record_live_event(db, tc, execution.id, "failed", execution.error_message[:500])
         if isinstance(exc.cause, EnvironmentNotAllowedError):
             raise _err(422, "environment_not_allowed", str(exc.cause))
         return execution
+
+    # Never store typed passwords in logs / error text (they can appear in pytest's failing-line output)
+    from execution.live import mask_secrets, secret_values_from_plan
+    hidden = secret_values_from_plan(tc.plan)
+    result["logs"] = mask_secrets(result.get("logs"), hidden)
+    result["error_message"] = mask_secrets(result.get("error_message"), hidden)
+    for att in result.get("attempts") or []:
+        att["error_message"] = mask_secrets(att.get("error_message"), hidden)
 
     execution.status = result["status"]
     execution.duration_ms = result["duration_ms"]
@@ -857,6 +943,11 @@ def _execute_one(db: Session, tc: TestCase, target_url: str, max_retries: int | 
     execution.flakiness_score = _flake_stats(db, tc.id)["flake_rate"]
     db.commit()
     db.refresh(execution)
+    if live:
+        from live.hub import hub
+        hub.mark_final(execution.id, execution.status)
+        _record_live_event(db, tc, execution.id, "succeeded" if execution.status == "passed" else "failed",
+                           (execution.error_message or "")[:500] or None)
 
     if execution.status in ("failed", "error") and settings.AUTO_INVESTIGATE_FAILURES:
         _auto_investigate(db, execution)
@@ -934,16 +1025,36 @@ def _run_test_run_execution_task(session_factory, test_run_id: str, target_url: 
         run = db.query(TestRun).filter(TestRun.id == test_run_id).first()
         if not run:
             return
+        eligible: list[str] = []
         for tc in db.query(TestCase).filter(TestCase.test_run_id == test_run_id).all():
             if not tc.file_path:
                 continue
             scenario = db.query(Scenario).filter(Scenario.id == tc.scenario_id).first() if tc.scenario_id else None
             if scenario and not scenario.is_approved:
                 continue
+            eligible.append(tc.id)
+        live_id = run.live_test_case_id if settings.LIVE_VIEW_ENABLED else None
+        # The live test starts first; the rest run headless alongside it (EXECUTION_CONCURRENCY at a time)
+        eligible.sort(key=lambda tid: tid != live_id)
+
+        def _worker(tc_id: str) -> None:
+            wdb = session_factory()
             try:
-                _execute_one(db, tc, target_url, max_retries)
+                tc = wdb.query(TestCase).filter(TestCase.id == tc_id).first()
+                if tc:
+                    _execute_one(wdb, tc, target_url, max_retries, live=(tc_id == live_id))
             except HTTPException as exc:
-                logger.error(f"Execution of {tc.id} rejected: {exc.detail}")
+                logger.error(f"Execution of {tc_id} rejected: {exc.detail}")
+            except Exception:
+                logger.exception(f"Execution of {tc_id} crashed")
+            finally:
+                wdb.close()
+
+        workers = max(1, int(settings.EXECUTION_CONCURRENCY))
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="exec") as pool:
+            list(pool.map(_worker, eligible))
+        db.expire_all()
+        run = db.query(TestRun).filter(TestRun.id == test_run_id).first()
         _update_run_status_after_execution(db, run)
     except Exception as exc:
         logger.exception("Background execution crashed for test run %s", test_run_id)
@@ -956,6 +1067,22 @@ def _run_test_run_execution_task(session_factory, test_run_id: str, target_url: 
             db.commit()
     finally:
         db.close()
+
+
+def _run_generate_and_execute_task(session_factory, test_run_id: str, target_url: str, max_retries: int) -> None:
+    """auto_run approval: generate tests for approved scenarios, then execute them (live test first)."""
+    _run_generation_task(session_factory, test_run_id, target_url)
+    db = session_factory()
+    try:
+        run = db.query(TestRun).filter(TestRun.id == test_run_id).first()
+        if not run or run.status != "ready_to_execute":
+            return  # generation escalated (needs_human); the run page shows why
+        run.status = "running"
+        run.updated_at = datetime.now(timezone.utc)
+        db.commit()
+    finally:
+        db.close()
+    _run_test_run_execution_task(session_factory, test_run_id, target_url, max_retries)
 
 
 @router.post(
@@ -991,6 +1118,7 @@ def execute_test_run(
         )
 
     run.status = "running"
+    run.live_execution_id = None  # a new start: the live page must not show a previous run's result
     run.updated_at = datetime.now(timezone.utc)
     db.commit()
 
@@ -1349,6 +1477,7 @@ def _execution_out(e: Execution, db: Session) -> dict:
         "test_case_title": tc.title if tc else "Test Case",
         "target_url": e.target_url,
         "status": e.status,
+        "mode": e.mode or "headless",
         "duration_ms": e.duration_ms,
         "retry_count": e.retry_count,
         "attempts": e.attempts or [],
@@ -1388,6 +1517,7 @@ def _test_run_response(run: TestRun, db: Session) -> dict:
         "fail_count": len(failed_sc),
         "escalation_reason": run.escalation_reason,
         "generation_errors": run.generation_errors or [],
+        "live_test_case_id": run.live_test_case_id,
         "analysis_meta": run.analysis_meta or {},
         "created_at": _iso(run.created_at),
         "updated_at": _iso(run.updated_at),

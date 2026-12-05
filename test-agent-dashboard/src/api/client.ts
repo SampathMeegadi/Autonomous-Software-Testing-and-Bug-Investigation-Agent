@@ -54,6 +54,7 @@ export interface TestRun {
   fail_count: number;
   escalation_reason?: string | null;
   generation_errors?: GenerationError[];
+  live_test_case_id?: string | null;
   analysis_meta?: { llm?: string | null; rag_enabled?: boolean; rag_sources?: string[]; rag_has_stale?: boolean };
   created_at: string;
   updated_at: string;
@@ -83,6 +84,7 @@ export interface Scenario {
   steps: ScenarioStep[];
   priority: ScenarioPriority;
   is_approved: boolean;
+  watch_live?: boolean;
   source_citations?: string[] | null;
   rag_grounded?: boolean | null;
   created_at: string;
@@ -134,6 +136,7 @@ export interface ExecutionResult {
   test_case_title?: string;
   target_url: string;
   status: ExecutionStatus;
+  mode?: "headless" | "live";
   duration_ms: number;
   retry_count: number;
   flakiness_score: number;
@@ -629,6 +632,71 @@ export function getMediaUrl(pathOrUrl?: string | null): string {
 
 // ── API Methods ───────────────────────────────────────────────
 
+// ── Live view ──────────────────────────────────────────────────
+export interface ApproveOptions {
+  live_scenario_id?: string;
+  auto_run?: boolean;
+  target_url?: string;
+  max_retries?: number;
+}
+
+export type LiveRunStatus =
+  | "none" | "generating" | "waiting" | "running" | "paused" | "passed" | "failed" | "error";
+
+export interface LiveStatus {
+  test_run_id: string;
+  enabled: boolean;
+  run_status: TestRunStatus;
+  live_test_case_id: string | null;
+  live_test_case_title: string | null;
+  execution_id: string | null;
+  status: LiveRunStatus;
+  viewer_attached: boolean;
+}
+
+export interface LiveBox { x: number; y: number; width: number; height: number }
+export interface LiveStepInfo { idx: number; action: string; description: string }
+
+export type LiveMessage =
+  | { type: "state"; status: LiveRunStatus; paused: boolean; slowmo_ms: number | null; execution_id: string }
+  | { type: "hello"; engine: string; viewport: { w: number; h: number }; steps: LiveStepInfo[]; title: string;
+      slowmo_ms: number; max_pause_seconds: number }
+  | { type: "frame"; data: string }
+  | { type: "step"; idx: number; state: "running" | "passed" | "failed"; action: string; description: string;
+      value?: string | null; box?: LiveBox | null; error?: string }
+  | { type: "console"; level: string; text: string }
+  | { type: "network"; method: string; url: string; status: number | null; error?: string; resource_type?: string }
+  | { type: "paused" }
+  | { type: "resumed"; reason: "user" | "timeout" }
+  | { type: "done"; status: "passed" | "failed" | "error"; error?: string | null; retrying?: boolean;
+      final_status?: string; execution_id: string }
+  | { type: "final"; status: string; execution_id: string }
+  | { type: "rejected"; reason: string };
+
+export interface LiveActive {
+  test_run_id: string;
+  execution_id: string;
+  status: LiveRunStatus;
+  title: string | null;
+  viewer_attached: boolean;
+}
+
+export type LiveControl =
+  | { type: "pause" } | { type: "resume" } | { type: "slowmo"; ms: number };
+
+/** Viewer socket for a live execution. The API key (if any) travels as the "apikey.<key>" subprotocol. */
+export function openLiveSocket(executionId: string): WebSocket {
+  const base = BASE_URL.replace(/\/$/, "");
+  const wsBase = base.startsWith("https://")
+    ? "wss://" + base.slice(8)
+    : base.startsWith("http://")
+      ? "ws://" + base.slice(7)
+      : `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}${base}`;
+  const key = getStoredApiKey();
+  const protocols = key ? [`apikey.${key}`] : undefined;
+  return new WebSocket(`${wsBase}/api/v1/executions/${encodeURIComponent(executionId)}/live`, protocols);
+}
+
 export const api = {
   // System
   health: () => request<HealthResponse>("/health"),
@@ -694,14 +762,24 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(patch),
     }),
-  approveScenariosBatch: (runId: string, scenarioIds: string[]) =>
-    request<{ approved_count: number; test_run_status: string; message: string }>(
+  approveScenariosBatch: (runId: string, scenarioIds: string[], options: ApproveOptions = {}) =>
+    request<{
+      approved_count: number;
+      test_run_status: string;
+      message: string;
+      live_scenario_id?: string | null;
+      auto_run?: boolean;
+    }>(
       `/api/v1/test-runs/${runId}/scenarios/approve`,
       {
         method: "POST",
-        body: JSON.stringify({ scenario_ids: scenarioIds }),
+        body: JSON.stringify({ scenario_ids: scenarioIds, ...options }),
       }
     ),
+
+  getLiveStatus: (runId: string) => request<LiveStatus>(`/api/v1/test-runs/${runId}/live`),
+
+  getActiveLiveRuns: () => request<LiveActive[]>(`/api/v1/live/active`),
 
   generateTestCases: async (
     testRunId: string,

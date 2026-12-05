@@ -29,7 +29,7 @@ def login_case(client, fake_llm, allow_target):
 
 
 def test_gen_01_generated_file_compiles(login_case):
-    """GEN-01: Generated Selenium + PyTest file exists and compiles."""
+    """GEN-01: Generated Playwright + PyTest file exists and compiles."""
     path = resolve_test_file_path(login_case["file_path"])
     assert os.path.exists(path)
     assert py_compile.compile(path, doraise=True)
@@ -67,7 +67,7 @@ def test_gen_05_no_sleeps_or_implicit_waits(login_case):
 def test_gen_06_all_lookups_use_self_healing_helpers(login_case):
     """GEN-06: Every element interaction goes through the locator chain helpers."""
     code = login_case["test_code"]
-    assert "self.driver.find_element(" not in code
+    assert ".locator(" not in code and "page." not in code
     assert code.count("find_and_type(") == 2 and code.count("find_and_click(") == 1
 
 

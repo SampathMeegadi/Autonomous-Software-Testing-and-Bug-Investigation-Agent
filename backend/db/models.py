@@ -33,6 +33,10 @@ class TestRun(Base):
     escalation_reason = Column(Text, nullable=True)
     # Per-scenario generation failures: [{scenario_id, title, error}]
     generation_errors = Column(JSON, nullable=True, default=list)
+    # Live view: the one test case of this run that streams into the dashboard (None = all headless)
+    live_test_case_id = Column(String(36), nullable=True)
+    # The live execution of the CURRENT start (cleared when a new execution of the run begins)
+    live_execution_id = Column(String(36), nullable=True)
     # Auditability: LLM provider/model + RAG sources used for analysis
     analysis_meta = Column(JSON, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
@@ -65,6 +69,8 @@ class Scenario(Base):
     steps = Column(JSON, nullable=False, default=list)
     priority = Column(String(20), nullable=False, default="medium")
     is_approved = Column(Boolean, nullable=False, default=False)
+    # Chosen in the approval modal: this scenario's test runs live (at most one per run)
+    watch_live = Column(Boolean, nullable=False, default=False)
     # FR19 / auditability: knowledge-base documents the scenario is grounded in
     source_citations = Column(JSON, nullable=True, default=list)
     rag_grounded = Column(Boolean, nullable=True, default=False)
@@ -88,7 +94,7 @@ class TestCase(Base):
     test_run_id = Column(String(36), ForeignKey("test_runs.id"), nullable=False)
     scenario_id = Column(String(36), ForeignKey("scenarios.id"), nullable=False)
     title = Column(String(500), nullable=False)
-    framework = Column(String(50), nullable=False, default="selenium")
+    framework = Column(String(50), nullable=False, default="playwright")
     test_code = Column(Text, nullable=False)
     selectors = Column(JSON, nullable=True, default=list)
     file_path = Column(String(1024), nullable=True)
@@ -120,6 +126,7 @@ class Execution(Base):
     test_case_id = Column(String(36), ForeignKey("test_cases.id"), nullable=False)
     target_url = Column(String(2048), nullable=False)
     status = Column(String(50), nullable=False, default="running")  # running|passed|failed|error
+    mode = Column(String(16), nullable=False, default="headless")  # headless | live
     duration_ms = Column(Integer, nullable=True)
     retry_count = Column(Integer, nullable=False, default=0)
     flakiness_score = Column(Float, nullable=False, default=0.0)
@@ -240,7 +247,7 @@ class RegressionTest(Base):
     test_run_id = Column(String(36), ForeignKey("test_runs.id"), nullable=False)
 
     title = Column(String(500), nullable=False)
-    framework = Column(String(50), nullable=False, default="selenium")
+    framework = Column(String(50), nullable=False, default="playwright")
     test_code = Column(Text, nullable=False)
     selectors = Column(JSON, nullable=True, default=list)
     file_path = Column(String(1024), nullable=True)

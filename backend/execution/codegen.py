@@ -1,6 +1,6 @@
 from __future__ import annotations
 """
-Deterministic code generation + validation for Selenium/PyTest tests (FR4–FR6, FR8, FR18).
+Deterministic code generation + validation for Playwright/PyTest tests (FR4–FR6, FR8, FR18).
 
 The LLM never writes Python directly. It produces a structured step plan
 (`GeneratedTestPlanLLM`), which this module compiles into code with every
@@ -34,13 +34,18 @@ ASSERTION_ACTIONS = {
     "assert_value_equals",
 }
 
-_ALLOWED_IMPORT_ROOTS = {"os", "sys", "pytest", "selenium", "execution"}
+_ALLOWED_IMPORT_ROOTS = {"os", "sys", "pytest", "execution"}
 _ALLOWED_EXECUTION_MODULES = {"execution.locators", "execution.runtime"}
 _FORBIDDEN_NAMES = {
     "eval", "exec", "compile", "open", "__import__", "globals", "locals", "vars",
     "getattr", "setattr", "delattr", "input", "breakpoint", "memoryview",
 }
-_FORBIDDEN_ATTRS = {"implicitly_wait", "execute_cdp_cmd", "system", "popen", "remove", "unlink", "rmtree", "kill"}
+_FORBIDDEN_ATTRS = {
+    "implicitly_wait", "execute_cdp_cmd", "system", "popen", "remove", "unlink", "rmtree", "kill",
+    # Playwright escape hatches: arbitrary JS, CDP, network interception, raw navigation
+    "new_cdp_session", "evaluate", "evaluate_handle", "add_init_script", "add_script_tag",
+    "expose_function", "expose_binding", "route", "unroute", "goto", "set_content", "wait_for_timeout",
+}
 _ABSOLUTE_URL_RE = re.compile(r"\b[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 _DESTRUCTIVE_SQL_RE = re.compile(r"\b(DROP|TRUNCATE|ALTER)\s+TABLE\b|\bDELETE\s+FROM\b", re.IGNORECASE)
 _SECRET_RE = re.compile(r"\bsk-[A-Za-z0-9_-]{16,}|\bBearer\s+[A-Za-z0-9._-]{16,}|\bAKIA[0-9A-Z]{16}\b")
@@ -109,14 +114,15 @@ def plan_selectors(plan) -> list[dict]:
 
 
 def compile_plan(plan, generation_url: str, test_name: str) -> list[str]:
-    """Compile a validated GeneratedTestPlanLLM into the body of one test method."""
+    """Compile a validated GeneratedTestPlanLLM into the body of one Playwright test method."""
     if not plan.steps:
         raise PlanCompileError("Plan has no steps")
     if not any(s.action in ASSERTION_ACTIONS for s in plan.steps):
         raise PlanCompileError("Plan has no assertion step")
 
-    lines = [f"    def test_{test_name}(self):"]
+    lines = [f"    def test_{test_name}(self):", "        s = self.session"]
     navigated = False
+    B = "            "  # body indentation inside `with step(...)`
 
     for idx, step in enumerate(plan.steps, start=1):
         action = step.action
@@ -128,47 +134,52 @@ def compile_plan(plan, generation_url: str, test_name: str) -> list[str]:
         loc = _locator(step)
 
         if action == "navigate":
-            lines.append(f"        # Step {idx}: open {desc}")
-            lines.append(f"        open_path(self.driver, {to_relative_path(step.value, generation_url)!r})")
+            lines.append(f"        with step({idx}, 'navigate', {desc!r}):")
+            lines.append(f"{B}open_path(s, {to_relative_path(step.value, generation_url)!r})")
             navigated = True
             continue
 
         if not navigated:
-            lines.append(f"        open_path(self.driver, {to_relative_path(None, generation_url)!r})")
+            lines.append(f"        with step(0, 'navigate', 'Open start page'):")
+            lines.append(f"{B}open_path(s, {to_relative_path(None, generation_url)!r})")
             navigated = True
 
-        lines.append(f"        # Step {idx}: {action} — {desc}")
+        step_loc = f", locator={loc!r}" if step.strategies else ""
         if action == "type":
+            lines.append(f"        value_{idx} = {_value_expr(step.value)}")
+            lines.append(f"        with step({idx}, 'type', {desc!r}, value=value_{idx}{step_loc}, session=s):")
             lines += [
-                f"        ok_{idx} = find_and_type(self.driver, {loc!r}, {_value_expr(step.value)}, clear_first=True, timeout={timeout})",
-                f"        assert ok_{idx}, {('Could not type into ' + desc)!r}",
+                f"{B}ok_{idx} = find_and_type(s, {loc!r}, value_{idx}, clear_first=True, timeout={timeout})",
+                f"{B}assert ok_{idx}, {('Could not type into ' + desc)!r}",
             ]
-        elif action == "click":
+            continue
+
+        lines.append(f"        with step({idx}, {action!r}, {desc!r}{step_loc}, session=s):")
+        if action == "click":
             lines += [
-                f"        ok_{idx} = find_and_click(self.driver, {loc!r}, timeout={timeout})",
-                f"        assert ok_{idx}, {('Could not click ' + desc)!r}",
-                "        assert_on_target(self.driver)",
+                f"{B}ok_{idx} = find_and_click(s, {loc!r}, timeout={timeout})",
+                f"{B}assert ok_{idx}, {('Could not click ' + desc)!r}",
+                f"{B}assert_on_target(s)",
             ]
         elif action in ("select_by_value", "select_by_text"):
-            method = "select_by_value" if action == "select_by_value" else "select_by_visible_text"
+            by = "value" if action == "select_by_value" else "text"
             lines += [
-                f"        el_{idx} = find_element(self.driver, {loc!r}, timeout={timeout}, condition='visible')",
-                f"        assert el_{idx} is not None, {('Select not found: ' + desc)!r}",
-                f"        Select(el_{idx}).{method}({_clean(step.value)!r})",
+                f"{B}ok_{idx} = select_option(s, {loc!r}, {_clean(step.value)!r}, by={by!r}, timeout={timeout})",
+                f"{B}assert ok_{idx}, {('Select not found or option missing: ' + desc)!r}",
             ]
         elif action in ("wait_url_contains", "assert_url_contains"):
             frag = _clean(step.value or "/")
             if _ABSOLUTE_URL_RE.search(frag):
                 frag = to_relative_path(frag, generation_url)
             lines += [
-                f"        WebDriverWait(self.driver, {timeout}).until(EC.url_contains({frag!r}))",
-                f"        assert {frag!r} in self.driver.current_url, "
-                f"{('Expected URL containing ' + repr(frag) + ', got ')!r} + repr(self.driver.current_url)",
+                f"{B}wait_url_contains(s, {frag!r}, timeout={timeout})",
+                f"{B}assert {frag!r} in current_url(s), "
+                f"{('Expected URL containing ' + repr(frag) + ', got ')!r} + repr(current_url(s))",
             ]
         elif action in ("wait_visible", "assert_element_present"):
             lines += [
-                f"        el_{idx} = find_element(self.driver, {loc!r}, timeout={timeout}, condition='visible')",
-                f"        assert el_{idx} is not None, {('Expected element not visible: ' + desc)!r}",
+                f"{B}el_{idx} = find_element(s, {loc!r}, timeout={timeout}, condition='visible')",
+                f"{B}assert el_{idx} is not None, {('Expected element not visible: ' + desc)!r}",
             ]
         elif action in ("assert_text_contains", "assert_text_not_contains"):
             expected = _clean(step.value)
@@ -176,33 +187,30 @@ def compile_plan(plan, generation_url: str, test_name: str) -> list[str]:
                 raise PlanCompileError(f"Step {idx} ({action}) has no expected text")
             if step.strategies:
                 lines += [
-                    f"        el_{idx} = find_element(self.driver, {loc!r}, timeout={timeout}, condition='presence')",
-                    f"        text_{idx} = (el_{idx}.text if el_{idx} is not None else '') or ''",
+                    f"{B}el_{idx} = find_element(s, {loc!r}, timeout={timeout}, condition='presence')",
+                    f"{B}text_{idx} = element_text(el_{idx})",
                 ]
                 if action == "assert_text_contains":
-                    lines.append(f"        assert el_{idx} is not None, {('Assertion target not found: ' + desc)!r}")
+                    lines.append(f"{B}assert el_{idx} is not None, {('Assertion target not found: ' + desc)!r}")
             else:
-                lines.append(
-                    f"        text_{idx} = WebDriverWait(self.driver, {timeout}).until("
-                    "EC.presence_of_element_located((By.TAG_NAME, 'body'))).text or ''"
-                )
+                lines.append(f"{B}text_{idx} = page_text(s, timeout={timeout})")
             op = "in" if action == "assert_text_contains" else "not in"
             msg = f"Expected {expected!r} {'' if op == 'in' else 'NOT '}in text, got "
             lines.append(
-                f"        assert {_value_expr(expected)}.lower() {op} text_{idx}.lower(), {msg!r} + repr(text_{idx}[:300])"
+                f"{B}assert {_value_expr(expected)}.lower() {op} text_{idx}.lower(), {msg!r} + repr(text_{idx}[:300])"
             )
         elif action == "assert_value_equals":
             want = _clean(step.value)
             lines += [
-                f"        el_{idx} = find_element(self.driver, {loc!r}, timeout={timeout}, condition='visible')",
-                f"        assert el_{idx} is not None, {('Input not found: ' + desc)!r}",
-                f"        assert (el_{idx}.get_attribute('value') or '') == {_value_expr(want)}, "
-                f"{('Expected value ' + repr(want) + ', got ')!r} + repr(el_{idx}.get_attribute('value'))",
+                f"{B}el_{idx} = find_element(s, {loc!r}, timeout={timeout}, condition='visible')",
+                f"{B}assert el_{idx} is not None, {('Input not found: ' + desc)!r}",
+                f"{B}assert element_value(el_{idx}) == {_value_expr(want)}, "
+                f"{('Expected value ' + repr(want) + ', got ')!r} + repr(element_value(el_{idx}))",
             ]
         else:  # pragma: no cover - schema restricts actions
             raise PlanCompileError(f"Unsupported action {action!r}")
 
-    lines.append("        assert_on_target(self.driver)")
+    lines.append("        assert_on_target(s)")
     return lines
 
 
@@ -214,7 +222,7 @@ def build_module(
     metadata: dict | None = None,
     markers: list[str] | None = None,
 ) -> str:
-    """Assemble a complete test module around one compiled test method."""
+    """Assemble a complete Playwright test module around one compiled test method."""
     doc = "\n".join(
         _clean(l).replace("\\", "/").replace('"""', "'''") for l in docstring_lines
     )
@@ -227,13 +235,15 @@ def build_module(
         "import sys",
         "",
         "import pytest",
-        "from selenium.webdriver.common.by import By",
-        "from selenium.webdriver.support import expected_conditions as EC",
-        "from selenium.webdriver.support.ui import Select, WebDriverWait",
         "",
         'sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))',
-        "from execution.locators import find_element, find_and_click, find_and_type  # noqa: E402",
-        "from execution.runtime import open_path, assert_on_target, new_driver, close_driver, unique_value  # noqa: E402",
+        "from execution.locators import (  # noqa: E402",
+        "    element_text, element_value, find_and_click, find_and_type, find_element, select_option,",
+        ")",
+        "from execution.runtime import (  # noqa: E402",
+        "    assert_on_target, close_session, current_url, new_session, open_path, page_text, step,",
+        "    unique_value, wait_url_contains,",
+        ")",
         "",
     ]
     for key, value in (metadata or {}).items():
@@ -245,13 +255,13 @@ def build_module(
         lines.append(f"@pytest.mark.{safe_identifier(marker)}")
     lines += [
         f"class {class_name}:",
-        "    driver = None",
+        "    session = None",
         "",
         "    def setup_method(self):",
-        "        self.driver = new_driver(page_load_timeout=20)",
+        "        self.session = new_session(page_load_timeout=20)",
         "",
         "    def teardown_method(self):",
-        "        close_driver(self.driver)",
+        "        close_session(self.session)",
         "",
         *test_body_lines,
         "",
@@ -327,8 +337,11 @@ def validate_generated_code(code: str) -> tuple[bool, list[str]]:
             fn = node.func
             if isinstance(fn, ast.Name) and fn.id in ("find_element", "find_and_click", "find_and_type", "open_path"):
                 uses_helpers = True
-            if isinstance(fn, ast.Attribute) and fn.attr in ("find_element", "find_elements") and isinstance(fn.value, ast.Attribute):
-                errors.append("Direct driver.find_element bypasses the self-healing locator chain (FR6)")
+            if isinstance(fn, ast.Attribute) and fn.attr in (
+                "find_element", "find_elements", "locator", "query_selector", "query_selector_all",
+                "get_by_role", "get_by_text", "get_by_label", "get_by_placeholder", "get_by_test_id",
+            ):
+                errors.append(f"Direct .{fn.attr}() bypasses the self-healing locator chain (FR6)")
 
     if not test_funcs:
         errors.append("No test_* function found")

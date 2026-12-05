@@ -40,7 +40,7 @@ export const HOTSPOTS: Hotspot[] = [
     id: "generation",
     kind: "agent",
     title: "Test Generation Agent",
-    summary: "Opens the real page, reads its elements, and writes a Selenium test you can review.",
+    summary: "Opens the real page, reads its elements, and writes a Playwright test you can review.",
     details: [
       "Selectors come from the live page, each with fallbacks so small UI changes don't break the test.",
       "The model writes a step plan; a deterministic compiler turns it into Python, so the plan can't inject code.",

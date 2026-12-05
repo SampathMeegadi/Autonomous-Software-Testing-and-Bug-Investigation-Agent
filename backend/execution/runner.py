@@ -189,7 +189,23 @@ def _ensure_generated_ini(test_dir: str) -> str:
     return ini
 
 
-def run_pytest_attempt(test_file: str, origin: str, timeout: int | None = None) -> dict:
+def live_steps_from_plan(plan: dict | None) -> list[dict]:
+    """Step list shown in the live view; mirrors codegen.compile_plan's numbering (0 = implicit start page)."""
+    from execution.live import mask_secrets, secret_values_from_plan
+
+    hidden = secret_values_from_plan(plan)
+    steps = (plan or {}).get("steps") or []
+    out = []
+    if steps and steps[0].get("action") != "navigate":
+        out.append({"idx": 0, "action": "navigate", "description": "Open start page"})
+    for i, st in enumerate(steps, start=1):
+        # The LLM sometimes writes the password into a step's description: never show it
+        desc = mask_secrets(st.get("description") or st.get("action"), hidden)
+        out.append({"idx": i, "action": st.get("action"), "description": desc})
+    return out
+
+
+def run_pytest_attempt(test_file: str, origin: str, timeout: int | None = None, live: dict | None = None) -> dict:
     """
     Run one pytest attempt with TARGET_ORIGIN set to an already-validated origin.
     Internal: callers must validate the origin first (run_test_file does; the
@@ -201,15 +217,38 @@ def run_pytest_attempt(test_file: str, origin: str, timeout: int | None = None) 
     ev_dir = tempfile.mkdtemp(prefix="evidence_")
     env = dict(os.environ)
     env["TARGET_ORIGIN"] = origin
+    env["BROWSER_ENGINE"] = settings.BROWSER_ENGINE
     env["EVIDENCE_DIR"] = ev_dir
     env["PYTHONPATH"] = _BACKEND_DIR + os.pathsep + env.get("PYTHONPATH", "")
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    for key in ("LIVE_URL", "LIVE_TOKEN", "LIVE_STEPS_FILE"):
+        env.pop(key, None)
+    if live:
+        # Only this attempt streams to the dashboard (first attempt of the run's live test)
+        steps_file = os.path.join(ev_dir, "live_steps.json")
+        with open(steps_file, "w", encoding="utf-8") as f:
+            json.dump(live.get("steps") or [], f)
+        env.update({
+            "LIVE_URL": settings.LIVE_INGEST_URL.rstrip("/") + f"/internal/live/{live['execution_id']}",
+            "LIVE_TOKEN": live["token"],
+            "LIVE_STEPS_FILE": steps_file,
+            "LIVE_TEST_TITLE": str(live.get("title") or "")[:200],
+            "LIVE_MASK_VALUES": json.dumps(live.get("mask") or []),
+            "LIVE_SLOWMO_MS": str(live.get("slowmo_ms", settings.LIVE_DEFAULT_SLOWMO_MS)),
+            "LIVE_MAX_SLOWMO_MS": str(settings.LIVE_MAX_SLOWMO_MS),
+            "LIVE_MAX_PAUSE_SECONDS": str(settings.LIVE_MAX_PAUSE_SECONDS),
+            "LIVE_MAX_FPS": str(settings.LIVE_MAX_FPS),
+            "LIVE_JPEG_QUALITY": str(settings.LIVE_JPEG_QUALITY),
+            "LIVE_MAX_WIDTH": str(settings.LIVE_MAX_WIDTH),
+        })
+        # Room for the longest pause plus the slowest slow-motion on every step
+        timeout += settings.LIVE_MAX_PAUSE_SECONDS + len(live.get("steps") or []) * (settings.LIVE_MAX_SLOWMO_MS // 1000 + 2)
     start = time.time()
     try:
         proc = subprocess.run(
             [
                 sys.executable, "-m", "pytest", test_file,
-                "-v", "--tb=short", "--no-header",
+                "-v", "--tb=short", "--no-header", "--color=no",  # plain text in stored logs
                 "-p", "execution.pytest_evidence",
                 "-p", "no:cacheprovider",
                 "--rootdir", test_dir,
@@ -243,12 +282,14 @@ def run_test_file(
     target_url: str,
     max_retries: int | None = None,
     db=None,
+    live: dict | None = None,
 ) -> dict:
     """
     Execute a generated pytest file against an allow-listed target.
 
     FR7/FR8: the URL is validated, then only its origin is passed to the test.
     FR9: retries up to max_retries; `attempts` lists every attempt's outcome.
+    Live view: when `live` is given, only the FIRST attempt streams; retries run headless.
     """
     if not validate_target_url(target_url, db=db):
         raise EnvironmentNotAllowedError(
@@ -266,14 +307,22 @@ def run_test_file(
     total_ms = 0
     for attempt in range(retries + 1):
         logger.info(f"Execution attempt {attempt + 1}/{retries + 1}: {os.path.basename(resolved_path)} @ {origin}")
-        last = run_pytest_attempt(resolved_path, origin)
+        is_live = bool(live) and attempt == 0
+        last = run_pytest_attempt(resolved_path, origin, live=live if is_live else None)
         total_ms += last["duration_ms"]
         attempts.append({
             "attempt": attempt + 1,
             "status": last["status"],
             "duration_ms": last["duration_ms"],
             "error_message": (last["error_message"] or "")[:500] or None,
+            **({"live": True} if is_live else {}),
         })
+        if is_live:
+            from live.hub import hub
+            from execution.live import mask_secrets
+            hub.mark_finished(live["execution_id"], last["status"],
+                              mask_secrets(last["error_message"], live.get("mask") or []),
+                              retrying=last["status"] != "passed" and attempt < retries)
         if last["status"] == "passed":
             break
         if attempt < retries:

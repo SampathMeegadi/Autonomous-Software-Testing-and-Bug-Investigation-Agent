@@ -14,6 +14,8 @@ import {
   ArrowRight,
   ChevronDown,
   ChevronUp,
+  Eye,
+  MonitorPlay,
 } from "lucide-react";
 import {
   api,
@@ -47,6 +49,8 @@ export const ScenarioReviewModal: React.FC<ScenarioReviewModalProps> = ({
   const [expandedScenarios, setExpandedScenarios] = useState<Record<string, boolean>>({});
   const [generating, setGenerating] = useState<boolean>(false);
   const [generationSuccess, setGenerationSuccess] = useState<string | null>(null);
+  const [liveScenarioId, setLiveScenarioId] = useState<string | null>(null);
+  const [startingLive, setStartingLive] = useState<boolean>(false);
   const generationAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -114,6 +118,37 @@ export const ScenarioReviewModal: React.FC<ScenarioReviewModalProps> = ({
 
   const approvedCount = scenarios.filter((s) => s.is_approved).length;
   const isGatePassed = approvedCount > 0;
+  const approvedScenarios = scenarios.filter((s) => s.is_approved);
+  // The one test that runs live: the user's pick if still approved, else the first approved scenario
+  const effectiveLiveId =
+    (liveScenarioId && approvedScenarios.some((s) => s.id === liveScenarioId) && liveScenarioId) ||
+    approvedScenarios[0]?.id ||
+    null;
+
+  const handleApproveAndWatchLive = async () => {
+    if (!isGatePassed || !effectiveLiveId || startingLive) return;
+    const targetUrl = testRun.target_url || DEFAULT_TARGET_URL;
+    if (!targetUrl) {
+      setError("This run has no target URL. Create the requirement with an allow-listed target URL.");
+      return;
+    }
+    try {
+      setStartingLive(true);
+      setError(null);
+      await api.approveScenariosBatch(
+        testRun.id,
+        approvedScenarios.map((s) => s.id),
+        { live_scenario_id: effectiveLiveId, auto_run: true, target_url: targetUrl }
+      );
+      if (onUpdateTestRun) onUpdateTestRun();
+      onClose();
+      navigate(`/live/${testRun.id}`);
+    } catch (err: any) {
+      setError(err?.message || "Could not start the live run");
+    } finally {
+      setStartingLive(false);
+    }
+  };
 
   const filteredScenarios = scenarios.filter((s) => {
     if (categoryFilter === "all") return true;
@@ -411,11 +446,12 @@ export const ScenarioReviewModal: React.FC<ScenarioReviewModalProps> = ({
 
             <button
               onClick={handleTriggerGeneration}
-              disabled={!isGatePassed || generating}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                isGatePassed && !generating
-                  ? "bg-accent hover:bg-accent-hover text-white cursor-pointer shadow-xs"
-                  : "bg-surface-elevated text-text-muted border border-border cursor-not-allowed opacity-60"
+              disabled={!isGatePassed || generating || startingLive}
+              title="Generate tests only; run them later from Executions"
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors border ${
+                isGatePassed && !generating && !startingLive
+                  ? "border-border bg-surface-elevated hover:bg-surface-hover text-text-primary cursor-pointer"
+                  : "bg-surface-elevated text-text-muted border-border cursor-not-allowed opacity-60"
               }`}
             >
               {generating ? (
@@ -426,9 +462,27 @@ export const ScenarioReviewModal: React.FC<ScenarioReviewModalProps> = ({
               ) : (
                 <>
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Generate Automation Tests</span>
+                  <span>Generate Only</span>
                 </>
               )}
+            </button>
+
+            <button
+              onClick={handleApproveAndWatchLive}
+              disabled={!isGatePassed || generating || startingLive}
+              title="Generate and run the approved tests; the one marked 'Watch live' streams into the dashboard"
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                isGatePassed && !generating && !startingLive
+                  ? "bg-accent hover:bg-accent-hover text-white cursor-pointer shadow-xs"
+                  : "bg-surface-elevated text-text-muted border border-border cursor-not-allowed opacity-60"
+              }`}
+            >
+              {startingLive ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <MonitorPlay className="w-3.5 h-3.5" />
+              )}
+              <span>Approve, generate &amp; watch live</span>
             </button>
           </div>
         </div>
@@ -564,6 +618,26 @@ export const ScenarioReviewModal: React.FC<ScenarioReviewModalProps> = ({
 
                     {/* Quick controls */}
                     <div className="flex items-center gap-1.5 shrink-0">
+                      {sc.is_approved && (
+                        <label
+                          className={`relative flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-medium cursor-pointer transition-colors ${
+                            effectiveLiveId === sc.id
+                              ? "border-accent/50 bg-accent/10 text-accent"
+                              : "border-border text-text-muted hover:text-text-secondary"
+                          }`}
+                          title="Stream this test's browser live into the dashboard (one per run)"
+                        >
+                          <input
+                            type="radio"
+                            name={`watch-live-${testRun.id}`}
+                            className="sr-only"
+                            checked={effectiveLiveId === sc.id}
+                            onChange={() => setLiveScenarioId(sc.id)}
+                          />
+                          <Eye className="w-3 h-3" />
+                          <span>Watch live</span>
+                        </label>
+                      )}
                       {!isEditing && (
                         <button
                           onClick={() => startEditing(sc)}

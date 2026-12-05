@@ -43,7 +43,7 @@ def allow_local(monkeypatch):
 
 def test_exe_01_valid_login_passes_and_persists(client, fake_llm, allow_target, db_session):
     """EXE-01: Valid-login test on an allow-listed target passes; duration/timestamps/attempts persisted."""
-    pytest.importorskip("selenium")
+    pytest.importorskip("playwright")
     case = generate_case(client, fake_llm, allow_target, VALID_LOGIN_PLAN)
     result = execute(client, case["id"], allow_target)
     assert result["status"] == "passed", result["error_message"]
@@ -79,16 +79,16 @@ def test_exe_04_runtime_origin_guard(client, allow_target, monkeypatch):
     """EXE-04: A test that tries to leave the approved origin fails with TargetOriginError."""
     path = _write_test(
         "import os, sys\nsys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))\n"
-        "from execution.runtime import open_path, new_driver, close_driver, assert_on_target\n"
+        "from execution.runtime import open_path, new_session, close_session, assert_on_target, goto\n"
         "class TestEscape:\n"
-        "    def setup_method(self):\n        self.driver = new_driver()\n"
-        "    def teardown_method(self):\n        close_driver(self.driver)\n"
-        "    def test_absolute_url_refused(self):\n        open_path(self.driver, 'https://example.org/')\n"
+        "    def setup_method(self):\n        self.session = new_session()\n"
+        "    def teardown_method(self):\n        close_session(self.session)\n"
+        "    def test_absolute_url_refused(self):\n        open_path(self.session, 'https://example.org/')\n"
         "    def test_drift_detected(self):\n"
-        "        open_path(self.driver, '/login')\n"
-        "        self.driver.get('data:text/html,<p>x</p>')\n"
-        "        self.driver.get('http://localhost:9/')\n"
-        "        assert_on_target(self.driver)\n"
+        "        open_path(self.session, '/login')\n"
+        "        self.session.page.goto('data:text/html,<p>x</p>')\n"
+        "        goto(self.session, 'http://localhost:9/')\n"
+        "        assert_on_target(self.session)\n"
     )
     result = run_test_file(path, allow_target + "/login", max_retries=0)
     assert result["status"] == "failed"
@@ -171,7 +171,7 @@ def _case_with_attempts(db, attempt_lists):
     sc = Scenario(test_run_id=run.id, title="flaky", category="functional", is_approved=True, steps=[])
     db.add(sc)
     db.flush()
-    tc = TestCase(test_run_id=run.id, scenario_id=sc.id, title="flaky", framework="selenium", test_code="#")
+    tc = TestCase(test_run_id=run.id, scenario_id=sc.id, title="flaky", framework="playwright", test_code="#")
     db.add(tc)
     db.flush()
     for statuses in attempt_lists:
@@ -208,7 +208,7 @@ def test_exe_13_flake_value_consistent_between_endpoint_and_execution(client, db
     sc = Scenario(test_run_id=run.id, title="c", category="functional", is_approved=True, steps=[])
     db_session.add(sc)
     db_session.flush()
-    tc = TestCase(test_run_id=run.id, scenario_id=sc.id, title="c", framework="selenium", test_code="#",
+    tc = TestCase(test_run_id=run.id, scenario_id=sc.id, title="c", framework="playwright", test_code="#",
                   file_path=os.path.basename(_write_test(PASSING)))
     db_session.add(tc)
     db_session.commit()
@@ -239,13 +239,13 @@ def test_exe_15_parallel_executions_are_isolated(allow_local):
 def test_exe_16_driver_failure_is_clear_error(allow_local):
     """EXE-16: Browser/driver cannot start → clear error, no hang."""
     result = run_test_file(_write_test(
-        "from selenium.common.exceptions import SessionNotCreatedException\n"
+        "from playwright.sync_api import Error as PlaywrightError\n"
         "class TestNoDriver:\n"
-        "    def setup_method(self):\n        raise SessionNotCreatedException('chromedriver not found')\n"
+        "    def setup_method(self):\n        raise PlaywrightError('Executable does not exist: browser not installed')\n"
         "    def test_x(self):\n        pass\n"
     ), allow_local, max_retries=0)
     assert result["status"] in ("failed", "error")
-    assert "SessionNotCreatedException" in result["logs"] or "chromedriver not found" in result["logs"]
+    assert "browser not installed" in result["logs"]
 
 
 def test_exe_17_execute_unapproved_scenario_blocked(client, db_session, allow_local):
@@ -256,7 +256,7 @@ def test_exe_17_execute_unapproved_scenario_blocked(client, db_session, allow_lo
     sc = Scenario(test_run_id=run.id, title="u", category="functional", is_approved=False, steps=[])
     db_session.add(sc)
     db_session.flush()
-    tc = TestCase(test_run_id=run.id, scenario_id=sc.id, title="u", framework="selenium", test_code="#",
+    tc = TestCase(test_run_id=run.id, scenario_id=sc.id, title="u", framework="playwright", test_code="#",
                   file_path="generated_tests/x.py")
     db_session.add(tc)
     db_session.commit()

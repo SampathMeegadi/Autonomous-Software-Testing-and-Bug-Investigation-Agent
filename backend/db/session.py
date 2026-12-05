@@ -14,6 +14,7 @@ from config.settings import settings
 connect_args = {}
 if settings.DATABASE_URL.startswith("sqlite"):
     connect_args["check_same_thread"] = False
+    connect_args["timeout"] = 30  # parallel executions write concurrently; wait instead of "database is locked"
 
 engine = create_engine(
     settings.DATABASE_URL,
@@ -51,7 +52,17 @@ def ensure_sqlite_columns(target_engine, base) -> None:
             for col in table.columns:
                 if col.name not in db_cols:
                     col_type = col.type.compile(dialect=target_engine.dialect)
-                    conn.execute(text(f'ALTER TABLE "{table_name}" ADD COLUMN "{col.name}" {col_type}'))
+                    default_sql = ""
+                    # Give existing rows the model's scalar default instead of NULL
+                    if col.default is not None and getattr(col.default, "is_scalar", False):
+                        value = col.default.arg
+                        if isinstance(value, bool):
+                            default_sql = f" DEFAULT {int(value)}"
+                        elif isinstance(value, (int, float)):
+                            default_sql = f" DEFAULT {value}"
+                        elif isinstance(value, str):
+                            default_sql = " DEFAULT '" + value.replace("'", "''") + "'"
+                    conn.execute(text(f'ALTER TABLE "{table_name}" ADD COLUMN "{col.name}" {col_type}{default_sql}'))
 
 
 def get_db():

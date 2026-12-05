@@ -198,7 +198,7 @@ class TestAuthOutsideLocalhost:
             test_run_id=run.id,
             scenario_id=sc.id,
             title="Valid login TC",
-            framework="selenium",
+            framework="playwright",
             test_code="def test_ok(): assert True",
             file_path="backend/generated_tests/test_ok.py",
         )
@@ -371,13 +371,13 @@ class TestAsyncBackgroundJobsAndProxy:
                 "test_code": "def test_1(): assert True",
                 "file_path": "backend/generated_tests/test_1.py",
                 "selectors": [],
-                "framework": "selenium",
+                "framework": "playwright",
             },
             {
                 "test_code": "def test_2(): assert True",
                 "file_path": "backend/generated_tests/test_2.py",
                 "selectors": [],
-                "framework": "selenium",
+                "framework": "playwright",
             },
         ]
 
@@ -457,7 +457,7 @@ class TestAsyncBackgroundJobsAndProxy:
             test_run_id=run.id,
             scenario_id=sc.id,
             title="Valid login test",
-            framework="selenium",
+            framework="playwright",
             test_code="def test_login(): assert True",
             file_path="backend/generated_tests/test_login_async.py",
         )

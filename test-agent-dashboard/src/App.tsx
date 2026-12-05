@@ -14,6 +14,7 @@ import RegressionSuite from "./pages/RegressionSuite";
 import MetricsDashboard from "./pages/MetricsDashboard";
 import Settings from "./pages/Settings";
 import CompareView from "./pages/CompareView";
+import LiveRun from "./pages/LiveRun";
 
 // The landing page (with its 3D scene) is code-split so the dashboard stays light.
 const LandingPage = lazy(() => import("./landing/LandingPage"));
@@ -56,6 +57,7 @@ function DashboardLayout() {
             <Route path="/compare" element={<CompareView />} />
             <Route path="/test-cases" element={<TestCases />} />
             <Route path="/executions" element={<Executions />} />
+            <Route path="/live/:runId" element={<LiveRun />} />
             <Route path="/investigations" element={<Investigations />} />
             <Route path="/bug-reports" element={<BugReports />} />
             <Route path="/regression" element={<RegressionSuite />} />

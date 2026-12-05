@@ -5,7 +5,7 @@ Tests cover:
   - Health check
   - Requirement creation + scenario generation
   - Scenario listing, editing, approval
-  - Test case generation (mocked Selenium)
+  - Test case generation (mocked browser)
   - Execution with allow-list enforcement
   - Error cases (404, 422, 409)
 """
@@ -144,14 +144,14 @@ class TestTestCaseEndpoints:
         # Create and approve a scenario
         run_id = self._create_and_approve(client)
 
-        # Mock the agent to avoid real Selenium
+        # Mock the agent to avoid a real browser
         mock_agent.inspect_dom.return_value = {"status": "ok", "url": "https://the-internet.herokuapp.com/login",
                                                "title": "Login", "elements": []}
         mock_agent.run.return_value = {
             "test_code": "def test_example(): pass",
             "file_path": "/tmp/test_mock.py",
             "selectors": [{"name": "username", "primary": "By.ID, 'username'", "fallbacks": []}],
-            "framework": "selenium",
+            "framework": "playwright",
         }
 
         resp = client.post("/api/v1/test-cases/generate", json={
@@ -291,7 +291,7 @@ class TestClarificationAndGuards:
             test_run_id=run.id,
             scenario_id=sc.id,
             title="Unapproved TC",
-            framework="selenium",
+            framework="playwright",
             test_code="def test_x(): pass",
             file_path="D:\\secret\\host\\path\\backend\\generated_tests\\test_x.py",
         )
@@ -320,7 +320,7 @@ class TestClarificationAndGuards:
         sc = Scenario(test_run_id=run.id, title="Login", category="functional", is_approved=True, steps=[])
         db_session.add(sc)
         db_session.flush()
-        tc = TestCase(test_run_id=run.id, scenario_id=sc.id, title="TC", framework="selenium", test_code="pass")
+        tc = TestCase(test_run_id=run.id, scenario_id=sc.id, title="TC", framework="playwright", test_code="pass")
         db_session.add(tc)
         db_session.flush()
         ex = Execution(test_run_id=run.id, test_case_id=tc.id, target_url="https://the-internet.herokuapp.com/login", status="failed")

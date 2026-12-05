@@ -56,7 +56,7 @@ class ScenarioUpdate(BaseModel):
 class TestCaseGenerateRequest(BaseModel):
     test_run_id: str = Field(..., description="ID of the test run with approved scenarios")
     target_url: str = Field(..., description="URL to inspect for DOM-grounded selectors (FR5)")
-    framework: str = Field("selenium", description="Test framework to generate for")
+    framework: str = Field("playwright", description="Test framework to generate for")
 
 
 class ExecutionCreate(BaseModel):
@@ -67,6 +67,10 @@ class ExecutionCreate(BaseModel):
 
 class ScenarioApproveBatch(BaseModel):
     scenario_ids: list[str] = Field(..., description="List of scenario IDs to approve")
+    live_scenario_id: str | None = Field(None, description="Scenario whose test runs live (default: first approved)")
+    auto_run: bool = Field(False, description="Chain approval -> generation -> execution in the background")
+    target_url: str | None = Field(None, description="Target for auto_run (defaults to the run's target_url)")
+    max_retries: int = Field(2, ge=0, le=5, description="Auto-retry count for auto_run")
 
 
 class RunExecuteRequest(BaseModel):
@@ -86,6 +90,13 @@ class ScenarioOut(BaseModel):
     steps: list[dict] = []
     priority: str = "medium"
     is_approved: bool = False
+    watch_live: bool = False
+
+    @field_validator("watch_live", mode="before")
+    @classmethod
+    def _null_is_false(cls, v):
+        # rows created before the column existed hold NULL
+        return bool(v)
     source_citations: list[str] | None = []
     rag_grounded: bool | None = False
     created_at: datetime
@@ -382,7 +393,7 @@ class RegressionTestOut(BaseModel):
     bug_report_id: str
     test_run_id: str
     title: str
-    framework: str = "selenium"
+    framework: str = "playwright"
     test_code: str
     selectors: list[dict] = []
     file_path: str | None = None

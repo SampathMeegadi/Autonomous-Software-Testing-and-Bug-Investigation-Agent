@@ -125,7 +125,7 @@ class BugReportAgent:
         parts = [f"Target: {origin_of(execution.get('target_url')) or execution.get('target_url') or 'unknown'}"]
         if execution.get("page_url"):
             parts.append(f"Page at failure: {execution['page_url']}")
-        parts.append("Browser: headless Chromium via Selenium")
+        parts.append("Browser: headless " + (getattr(settings, "BROWSER_ENGINE", "chromium") or "chromium").title() + " via Playwright")
         return " | ".join(parts)
 
     @staticmethod

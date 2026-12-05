@@ -8,7 +8,7 @@ moment of failure (FR9, FR11) — before teardown closes it:
   - current URL and page title
   - browser console messages (SEVERE / WARNING)
   - network responses with HTTP status >= 400 and failed requests
-    (from Chrome/Edge performance logs)
+    (captured by the Playwright BrowserSession from page start)
 
 Evidence is written as JSON to $EVIDENCE_DIR/evidence.json for the runner to read.
 """
@@ -31,69 +31,13 @@ def _evidence_dir() -> str | None:
     return path
 
 
-def _console_entries(driver) -> list[dict]:
-    try:
-        entries = driver.get_log("browser")
-    except Exception:
-        return []
-    out = []
-    for e in entries:
-        level = str(e.get("level", "")).upper()
-        if level in ("SEVERE", "WARNING"):
-            out.append({"level": level, "message": str(e.get("message", ""))[:1000]})
-    return out[-_MAX_CONSOLE:]
-
-
-def _network_entries(driver) -> list[dict]:
-    try:
-        entries = driver.get_log("performance")
-    except Exception:
-        return []
-    requests: dict[str, dict] = {}
-    out: list[dict] = []
-    for e in entries:
-        try:
-            msg = json.loads(e.get("message", "{}")).get("message", {})
-        except (ValueError, TypeError):
-            continue
-        method = msg.get("method")
-        params = msg.get("params", {})
-        if method == "Network.requestWillBeSent":
-            req = params.get("request", {})
-            requests[params.get("requestId", "")] = {"url": req.get("url", ""), "method": req.get("method", "")}
-        elif method == "Network.responseReceived":
-            resp = params.get("response", {})
-            status = int(resp.get("status") or 0)
-            if status >= 400:
-                req = requests.get(params.get("requestId", ""), {})
-                out.append({
-                    "type": "http_error",
-                    "status": status,
-                    "status_text": resp.get("statusText", ""),
-                    "url": resp.get("url", req.get("url", "")),
-                    "method": req.get("method", ""),
-                    "resource_type": params.get("type", ""),
-                })
-        elif method == "Network.loadingFailed":
-            if params.get("canceled"):
-                continue
-            req = requests.get(params.get("requestId", ""), {})
-            out.append({
-                "type": "request_failed",
-                "error": params.get("errorText", ""),
-                "url": req.get("url", ""),
-                "method": req.get("method", ""),
-                "resource_type": params.get("type", ""),
-            })
-    return out[-_MAX_NETWORK:]
-
-
-def _find_driver(item):
+def _find_session(item):
+    """The BrowserSession a generated test keeps on `self.session` (or a `session` fixture)."""
     instance = getattr(item, "instance", None)
-    driver = getattr(instance, "driver", None) if instance is not None else None
-    if driver is None:
-        driver = item.funcargs.get("driver") if hasattr(item, "funcargs") else None
-    return driver
+    session = getattr(instance, "session", None) if instance is not None else None
+    if session is None and hasattr(item, "funcargs"):
+        session = item.funcargs.get("session")
+    return session if getattr(session, "page", None) is not None else None
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -112,22 +56,23 @@ def pytest_runtest_makereport(item, call):
         "error": str(call.excinfo.value)[:2000] if call.excinfo else "",
         "error_type": call.excinfo.type.__name__ if call.excinfo else "",
     }
-    driver = _find_driver(item)
-    if driver is not None:
+    session = _find_session(item)
+    if session is not None:
+        page = session.page
         safe = re.sub(r"[^A-Za-z0-9_]+", "_", item.name)[:80]
         shot = os.path.join(ev_dir, f"failure_{safe}.png")
         try:
-            driver.save_screenshot(shot)
+            page.screenshot(path=shot, full_page=False, timeout=10000)
             record["screenshot"] = shot
         except Exception as exc:
             record["screenshot_error"] = str(exc)[:300]
         try:
-            record["page_url"] = driver.current_url
-            record["page_title"] = driver.title
+            record["page_url"] = page.url
+            record["page_title"] = page.title()
         except Exception:
             pass
-        record["console"] = _console_entries(driver)
-        record["network"] = _network_entries(driver)
+        record["console"] = list(session.console)[-_MAX_CONSOLE:]
+        record["network"] = list(session.network)[-_MAX_NETWORK:]
 
     path = os.path.join(ev_dir, "evidence.json")
     existing = []

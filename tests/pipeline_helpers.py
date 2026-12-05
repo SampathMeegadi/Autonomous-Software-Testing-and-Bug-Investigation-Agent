@@ -129,7 +129,7 @@ def seed_failed_execution(db, *, error: str = "", logs: str = "", network=None, 
                          {"order": 2, "action": "Log in as alice", "expected": "Welcome back, alice!"}])
     db.add(sc)
     db.flush()
-    tc = TestCase(test_run_id=run.id, scenario_id=sc.id, title=sc.title, framework="selenium",
+    tc = TestCase(test_run_id=run.id, scenario_id=sc.id, title=sc.title, framework="playwright",
                   test_code="# seeded", file_path="generated_tests/seeded.py",
                   plan=plan or VALID_LOGIN_PLAN, generation_url=target_url)
     db.add(tc)

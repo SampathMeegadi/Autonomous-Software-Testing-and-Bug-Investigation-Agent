@@ -1,0 +1,9 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "backend", "runtimeExecutable": "cmd.exe", "runtimeArgs": ["/c", "call", ".claude/run-backend.cmd"], "port": 8000 },
+    { "name": "backend-noinvestigate", "runtimeExecutable": "cmd.exe", "runtimeArgs": ["/c", "call", ".claude/run-backend-noinvestigate.cmd"], "port": 8000 },
+    { "name": "target-app", "runtimeExecutable": "cmd.exe", "runtimeArgs": ["/c", "call", ".claude/run-target.cmd"], "port": 8080 },
+    { "name": "dashboard", "runtimeExecutable": "cmd.exe", "runtimeArgs": ["/c", "call", ".claude/run-dashboard.cmd"], "port": 5173 }
+  ]
+}

@@ -98,7 +98,7 @@ class RegressionAgent:
             "title": title[:480],
             "test_code": code,
             "file_path": rel_path,
-            "framework": "selenium",
+            "framework": "playwright",
             "selectors": plan_selectors(plan),
             "bug_report_id": bug_id,
             "suggested_owner": bug_report.get("suggested_owner"),

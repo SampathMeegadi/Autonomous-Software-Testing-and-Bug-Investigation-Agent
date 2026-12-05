@@ -96,6 +96,18 @@ class Settings(BaseSettings):
     RETRY_LIMIT: int = 2             # FR9: max auto-retries before escalation
     CONFIDENCE_THRESHOLD: int = 70   # FR14: below this → needs_human_review=True
     TEST_EXECUTION_TIMEOUT_SECONDS: int = 180
+    BROWSER_ENGINE: str = "chromium"  # Playwright engine for generated tests: chromium | firefox | webkit
+    EXECUTION_CONCURRENCY: int = 3   # test cases of one run executed in parallel
+
+    # ── Live view (stream one chosen test into the dashboard) ──
+    LIVE_VIEW_ENABLED: bool = True
+    LIVE_MAX_FPS: int = 10
+    LIVE_JPEG_QUALITY: int = 60
+    LIVE_MAX_WIDTH: int = 1280
+    LIVE_DEFAULT_SLOWMO_MS: int = 500
+    LIVE_MAX_SLOWMO_MS: int = 2000
+    LIVE_MAX_PAUSE_SECONDS: int = 300
+    LIVE_INGEST_URL: str = "ws://127.0.0.1:8000"  # where test subprocesses reach this backend
     FLAKE_MIN_SAMPLES: int = 5       # FR10: attempts needed before a flake score is "reliable"
 
     # ── Supervisor (PRD §6 Reliability) ──────────────────────────

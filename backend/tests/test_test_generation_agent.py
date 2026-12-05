@@ -60,9 +60,9 @@ class TestCodegen:
         ok, errors = validate_generated_code(code)
         assert ok, errors
         assert "http://" not in code.split('"""', 2)[2]
-        assert "open_path(self.driver, '/login')" in code
+        assert "open_path(s, '/login')" in code
         assert "find_and_type(" in code and "find_and_click(" in code
-        assert "assert_on_target(self.driver)" in code
+        assert "assert_on_target(s)" in code and "with step(" in code
 
     def test_plan_values_cannot_inject_code(self):
         plan = {"steps": [
@@ -124,8 +124,8 @@ class TestCodegen:
     def test_gate_rejects_constant_assertions_and_raw_find_element(self):
         code = (
             "import pytest\nfrom execution.runtime import open_path\n"
-            "class TestX:\n    def test_a(self):\n        open_path(self.driver, '/')\n"
-            "        self.driver.find_element('id', 'x')\n        assert True\n"
+            "class TestX:\n    def test_a(self):\n        open_path(self.session, '/')\n"
+            "        self.session.page.locator('#x')\n        assert True\n"
         )
         ok, errors = validate_generated_code(code)
         assert not ok

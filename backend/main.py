@@ -125,6 +125,9 @@ app.mount("/screenshots", StaticFiles(directory=settings.SCREENSHOTS_DIR), name=
 from api.routes import router
 app.include_router(router)
 
+from api.live_routes import router as live_router  # noqa: E402
+app.include_router(live_router)
+
 
 # ── Dev server ────────────────────────────────────────────────
 # The agent writes generated tests (*.py) into generated_tests/. With a plain

@@ -499,10 +499,8 @@ export default function TestCases() {
                     <CodeViewer
                       code={selectedTestCase.test_code}
                       language={
-                        selectedTestCase.framework === "pytest" ||
-                        selectedTestCase.framework === "selenium"
-                          ? "python"
-                          : "typescript"
+                        // Generated tests are Python (pytest + Playwright/Selenium); only .ts files are TypeScript
+                        selectedTestCase.file_path?.endsWith(".ts") ? "typescript" : "python"
                       }
                       title={
                         selectedTestCase.file_path

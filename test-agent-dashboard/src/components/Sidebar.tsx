@@ -1,6 +1,8 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
+import { api, type LiveActive } from "../api/client";
 import {
+  MonitorPlay,
   ClipboardList,
   FlaskConical,
   Play,
@@ -82,7 +84,32 @@ const evaluationItems: NavItem[] = [
   },
 ];
 
+/** Live runs streaming right now (polled; hidden when none). */
+function useActiveLiveRuns(): LiveActive[] {
+  const [runs, setRuns] = useState<LiveActive[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    let timer: number | undefined;
+    const poll = async () => {
+      try {
+        const r = await api.getActiveLiveRuns();
+        if (!cancelled) setRuns(r);
+      } catch {
+        if (!cancelled) setRuns([]);
+      }
+      if (!cancelled) timer = window.setTimeout(poll, 4000);
+    };
+    poll();
+    return () => {
+      cancelled = true;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, []);
+  return runs;
+}
+
 export default function Sidebar() {
+  const liveRuns = useActiveLiveRuns();
   return (
     <aside className="flex flex-col w-60 min-h-screen border-r border-border bg-surface shrink-0 select-none">
       {/* ── Platform Header ──────────────────────────────────── */}
@@ -109,6 +136,22 @@ export default function Sidebar() {
           <Home className="w-3.5 h-3.5 shrink-0 text-text-muted group-hover:text-text-primary" />
           <span>Product tour</span>
         </NavLink>
+        {liveRuns.map((r) => (
+          <NavLink
+            key={r.execution_id}
+            to={`/live/${r.test_run_id}`}
+            title={r.title || "Live test run"}
+            className={({ isActive }) =>
+              `flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium border transition-colors duration-150 ${
+                isActive ? "bg-accent/15 border-accent/40 text-accent" : "bg-accent/5 border-accent/20 text-accent hover:bg-accent/10"
+              }`
+            }
+          >
+            <MonitorPlay className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate flex-1">Live · {r.title || "test run"}</span>
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${r.status === "paused" ? "bg-amber-500" : "bg-current animate-pulse"}`} />
+          </NavLink>
+        ))}
         {/* Pipeline Section */}
         <div>
           <div className="flex items-center justify-between px-2.5 pb-1.5">

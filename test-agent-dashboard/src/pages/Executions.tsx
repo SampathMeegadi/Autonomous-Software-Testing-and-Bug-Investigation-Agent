@@ -326,8 +326,17 @@ export default function Executions() {
                       )}
                     </div>
 
-                    <h3 className="text-sm font-semibold text-text-primary">
-                      {exec.test_case_title || "Automated Test Case"}
+                    <h3 className="text-sm font-semibold text-text-primary flex items-center gap-2 flex-wrap">
+                      <span>{exec.test_case_title || "Automated Test Case"}</span>
+                      {exec.mode === "live" && (
+                        <button
+                          onClick={() => navigate(`/live/${exec.test_run_id}`)}
+                          className="px-1.5 py-0.5 rounded border border-accent/40 bg-accent/10 text-accent text-[10px] font-semibold uppercase tracking-wide hover:bg-accent/20 cursor-pointer"
+                          title={exec.status === "running" ? "Watch this test live" : "Open the live view of this run"}
+                        >
+                          {exec.status === "running" ? "Live · Watch" : "Live"}
+                        </button>
+                      )}
                     </h3>
 
                     <p className="text-[11px] font-mono text-text-muted truncate">
@@ -502,7 +511,7 @@ export default function Executions() {
                       <div className="flex items-center justify-between px-3 py-1.5 border-b border-border bg-surface-elevated text-[11px]">
                         <span className="font-mono text-text-muted flex items-center gap-1.5">
                           <Terminal className="w-3.5 h-3.5 text-text-secondary" />
-                          Selenium / PyTest Output Logs
+                          Playwright / PyTest Output Logs
                         </span>
                         {exec.logs && (
                           <button

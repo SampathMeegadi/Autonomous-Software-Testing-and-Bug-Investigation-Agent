@@ -15,6 +15,7 @@ cd backend
 python -m venv venv
 venv\Scripts\activate            # macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
+python -m playwright install chromium   # browser for generated tests (add firefox/webkit if BROWSER_ENGINE uses them)
 cp .env.example .env              # then edit it (see Configuration)
 python main.py                    # http://localhost:8000  (docs at /docs), auto-reload on code edits
 ```
@@ -84,12 +85,30 @@ owning teams. No match → "Unassigned" (the agent never guesses an owner).
 | Supervisor | `agents/supervisor.py` | Timeouts, retries, `pipeline_events` audit trail, escalation to `needs_human` |
 | Knowledge base | `rag/` | Front-matter `doc_type` + `applies_to` scoping; staleness = build version **or** changed source file |
 | Mutation testing | `execution/mutation.py` | AST mutants of `target_app/app.py`, run against approved generated tests |
+| Live view | `live/hub.py`, `api/live_routes.py`, `execution/live.py` | One chosen test per run streams frames, steps, console and network into the dashboard (`/live/<runId>`) |
+
+### Live view
+
+In the scenario review, mark one approved scenario **Watch live** and click **Approve, generate &
+watch live**. Tests are generated and run (the live one plus the rest in parallel, `EXECUTION_CONCURRENCY`
+at a time), and the dashboard opens the live page: the browser picture, the step list with the current
+element outlined, console and network logs, pause/resume and a slow-motion slider. A failing test stops on
+its failing screen with an **Investigate** link; automatic retries run headless and are not shown live.
+
+- One viewer per live run; a second tab sees "Already being watched". Nothing is recorded.
+- A pause lasts at most `LIVE_MAX_PAUSE_SECONDS` (default 300), then the test continues.
+- Values typed into password fields appear as `••••` in the step list.
+- The test subprocess reaches the backend at `LIVE_INGEST_URL` (default `ws://127.0.0.1:8000`); change
+  it if the backend runs on another port.
+- Live sessions live in the backend's memory: run **one** uvicorn worker. Behind nginx, the WebSocket
+  block in `deploy/nginx.conf` is required.
+- `LIVE_VIEW_ENABLED=false` turns it off; everything then runs headless.
 
 ## Tests
 
 ```bash
 # from the repository root, with the backend venv
-python -m pytest                 # default: offline, deterministic (fake LLM), real headless Chrome vs the bundled app
+python -m pytest                 # default: offline, deterministic (fake LLM), real headless Chromium (Playwright) vs the bundled app
 python -m pytest -m live -s      # real LLM providers from backend/.env end-to-end
 ```
 
